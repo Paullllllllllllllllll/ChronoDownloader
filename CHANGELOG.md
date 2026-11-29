@@ -1,5 +1,11 @@
 # Changelog
 
+- **v1.8.3** (29 November 2026) -- The lockfile moves soupsieve, which Beautiful
+  Soup pulls in, from 2.10 to 4.1.3 for GHSA-6655-6qjp-jx7x (exponential ReDoS in
+  selector compilation), GHSA-7g44-g9rc-x53w (unbounded recursion on nested
+  pseudo-classes) and GHSA-mmhr-3c5m-f64f (polynomial-time descendant-combinator
+  matching). The 2.x line has no fixed release, and no runtime code calls a CSS
+  selector. No source change.
 - **v1.8.2** (15 November 2026) -- The lockfile moves soupsieve, which Beautiful
   Soup pulls in, from 2.9.2 to 2.10 for GHSA-4j63-6c4x-wfg4 (quadratic-time
   matching of a general-sibling combinator inside `:has()`). No source change.
