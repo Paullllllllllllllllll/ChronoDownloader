@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chronodownloader"
-version = "1.8.3"
+version = "1.9.0"
 description = "Discover and download digitized historical sources from 17 digital libraries"
 readme = "README.md"
 license = "MIT"
@@ -21,7 +21,7 @@ dependencies = [
     # (Gallica, BNE), used where a provider sets network.impersonate
     "curl_cffi>=0.17",
     # Configuration
-    "pyyaml>=6.0.3",
+    "pyyaml>=6.0.4",
     # Interactive prompts (options/prompts.py) and terminal output
     "questionary>=2.1.1",
     "prompt-toolkit>=3.0.53",
@@ -37,7 +37,7 @@ chronodownloader = "chronodownloader.__main__:main"
 dev = [
     "pytest>=9.2.0",
     "mypy>=2.4.1",
-    "types-pyyaml>=6.0.12.20261103",
+    "types-pyyaml>=6.0.12.20261122",
     "types-requests>=2.33.0.20261030",
 ]
 

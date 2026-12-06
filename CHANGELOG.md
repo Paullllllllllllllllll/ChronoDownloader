@@ -1,5 +1,9 @@
 # Changelog
 
+- **v1.9.0** (6 December 2026) -- Refreshed dependencies within their current majors:
+  `pyyaml` from 6.0.3 to 6.0.4 and the dev stub package `types-pyyaml` from
+  6.0.12.20261103 to 6.0.12.20261122, with both `>=` floors in `pyproject.toml`
+  raised to match. No dependency was removed, and no major release was held.
 - **v1.8.3** (29 November 2026) -- The lockfile moves soupsieve, which Beautiful
   Soup pulls in, from 2.10 to 4.1.3 for GHSA-6655-6qjp-jx7x (exponential ReDoS in
   selector compilation), GHSA-7g44-g9rc-x53w (unbounded recursion on nested
