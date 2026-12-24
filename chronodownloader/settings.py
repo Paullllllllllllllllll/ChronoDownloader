@@ -265,7 +265,7 @@ PROVIDER_DEFAULTS: Mapping[str, ProviderSettings] = MappingProxyType(
         ),
         "bnf_gallica": ProviderSettings(
             slots=1,
-            min_search_timeout_s=180.0,
+            min_search_timeout_s=600.0,
             network=NetworkSettings(
                 delay_ms=1200,
                 jitter_ms=300,
@@ -417,7 +417,7 @@ class JudgeNetwork:
     backoff_multiplier: float = 1.5
     max_backoff_s: float = 60.0
     timeout_s: float = 300.0
-    slots: int = 4
+    slots: int = 8
 
     def network_settings(self) -> NetworkSettings:
         """Return the endpoint's policy as the network block of provider ``judge``.

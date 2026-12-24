@@ -66,7 +66,6 @@ Times are wall-clock epoch seconds from the injectable clock
 
 from __future__ import annotations
 
-import contextlib
 import enum
 import logging
 import os
@@ -282,12 +281,10 @@ class QuotaStatus:
 class Coordinator:
     """Opens the coordination database of *state_dir* for one holder.
 
-    Connections are pooled: a transaction takes a free connection, or opens
-    one when none is free, and returns it after the transaction, so no
-    connection serves two threads at once and the pool grows only to the
-    peak number of concurrent transactions. A connection left inside a
-    transaction is closed instead of returned. :meth:`close` closes the free
-    connections; one in use is closed when its transaction ends.
+    The threads of the process share one connection and take turns on it.
+    SQLite admits one writer at a time, and a thread refused by its lock
+    sleeps through a backoff, whereas one waiting for its turn goes on at
+    once.
 
     Raises:
         CoordinationError: The database has another schema version.
@@ -308,9 +305,9 @@ class Coordinator:
         self._clock = clock
         self._random = random.Random()
         self._lock = threading.Lock()
-        self._connections: set[sqlite3.Connection] = set()
-        self._free: list[sqlite3.Connection] = []
+        self._connection: sqlite3.Connection | None = None
         self._released: set[str] = set()
+        self._refunds = threading.Lock()
         self._closed = False
         Path(state_dir).mkdir(parents=True, exist_ok=True)
         try:
@@ -320,18 +317,16 @@ class Coordinator:
             raise
 
     def close(self) -> None:
-        """Close every connection; later calls raise :class:`CoordinationError`.
+        """Close the connection; later calls raise :class:`CoordinationError`.
 
-        Call it once the threads that use the coordinator have stopped. A
-        transaction still running in another thread (an abandoned search)
-        finishes, and its connection is closed when it ends.
+        A transaction still running in another thread (an abandoned search)
+        finishes first.
         """
         with self._lock:
             self._closed = True
-            free, self._free = self._free, []
-            self._connections.difference_update(free)
-        for connection in free:
-            connection.close()
+            connection, self._connection = self._connection, None
+            if connection is not None:
+                connection.close()
 
     def __enter__(self) -> Self:
         return self
@@ -344,55 +339,19 @@ class Coordinator:
     ) -> None:
         self.close()
 
-    def _checkout(self) -> sqlite3.Connection:
-        """Return a free connection for the caller's use alone, or a new one.
-
-        Raises:
-            CoordinationError: The coordinator is closed.
-        """
+    def _transact(self, func: Callable[[sqlite3.Connection], T]) -> T:
+        busy_timeout = self.settings.busy_timeout_s
         with self._lock:
             if self._closed:
                 raise CoordinationError(f"Coordinator for {self.path} is closed.")
-            if self._free:
-                return self._free.pop()
-        connection = connect(
-            self.path,
-            TABLES,
-            busy_timeout=self.settings.busy_timeout_s,
-            check_same_thread=False,
-        )
-        with self._lock:
-            # close() may have run while the connection was opened.
-            if not self._closed:
-                self._connections.add(connection)
-                return connection
-        connection.close()
-        raise CoordinationError(f"Coordinator for {self.path} is closed.")
-
-    def _checkin(self, connection: sqlite3.Connection) -> None:
-        """Return *connection* to the pool; close it after :meth:`close`.
-
-        A connection still inside a transaction, or one that cannot say, is
-        closed rather than reused.
-        """
-        try:
-            reusable = not connection.in_transaction
-        except sqlite3.Error:
-            reusable = False
-        with self._lock:
-            if reusable and not self._closed:
-                self._free.append(connection)
-                return
-            self._connections.discard(connection)
-        with contextlib.suppress(sqlite3.Error):
-            connection.close()
-
-    def _transact(self, func: Callable[[sqlite3.Connection], T]) -> T:
-        connection = self._checkout()
-        try:
-            return transact(connection, func, busy_timeout=self.settings.busy_timeout_s)
-        finally:
-            self._checkin(connection)
+            if self._connection is None:
+                self._connection = connect(
+                    self.path,
+                    TABLES,
+                    busy_timeout=busy_timeout,
+                    check_same_thread=False,
+                )
+            return transact(self._connection, func, busy_timeout=busy_timeout)
 
     # Pacing
 
@@ -636,7 +595,8 @@ class Coordinator:
         def write(connection: sqlite3.Connection) -> None:
             connection.execute(
                 "UPDATE breakers SET failures = 0, open_until = NULL, cause = NULL, "
-                "probe_until = NULL WHERE provider = ?",
+                "probe_until = NULL "
+                "WHERE provider = ? AND (failures > 0 OR open_until IS NOT NULL)",
                 (provider,),
             )
 
@@ -731,7 +691,7 @@ class Coordinator:
         A token is returned at most once, and only to the window that issued
         it. A refund that fails counts as not made and can be retried.
         """
-        with self._lock:
+        with self._refunds:
             if token.token_id in self._released:
                 return
             self._released.add(token.token_id)
@@ -746,7 +706,7 @@ class Coordinator:
         try:
             self._transact(write)
         except BaseException:  # cleanup on every exit, interrupts too; re-raised
-            with self._lock:
+            with self._refunds:
                 self._released.discard(token.token_id)
             raise
 

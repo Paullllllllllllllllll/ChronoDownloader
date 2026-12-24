@@ -25,7 +25,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import Future
+from concurrent.futures import Future, wait
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Protocol, Self
@@ -41,7 +41,14 @@ from chronodownloader.providers.base import SearchQuery, SearchRecord
 from chronodownloader.providers.registry import ProviderFactory, Registry, host_key
 from chronodownloader.settings import Settings
 
-__all__ = ["JudgeFactory", "Services", "WorkJudge", "WorkerPool", "Wiring"]
+__all__ = [
+    "JudgeFactory",
+    "Services",
+    "WorkJudge",
+    "WorkerPool",
+    "Wiring",
+    "side_by_side",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +158,21 @@ class WorkerPool:
                 future.set_exception(exc)
             else:
                 future.set_result(result)
+
+
+def side_by_side[T](calls: Sequence[Callable[[], T]], limit: int) -> list[Future[T]]:
+    """Run *calls* on at most *limit* daemon threads; return their done futures.
+
+    The futures come in the order of *calls*. An interrupt ends the wait
+    without waiting for the threads.
+    """
+    pool = WorkerPool(max(1, min(limit, len(calls))), name="chronodownloader-side")
+    try:
+        futures = [pool.submit(call) for call in calls]
+        wait(futures)
+    finally:
+        pool.close()
+    return futures
 
 
 class Services:

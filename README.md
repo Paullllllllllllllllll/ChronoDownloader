@@ -1,4 +1,4 @@
-# ChronoDownloader v1.10.2
+# ChronoDownloader v1.11.0
 
 <img src="assets/logo.svg" alt="ChronoDownloader logo" width="64" align="right">
 
@@ -145,27 +145,28 @@ a work already matched. The CSV is never rewritten.
 
 A work is processed in three steps: matching (search, text score, judgment), the
 decision (see Matching), and for an accepted work the download. `--concurrency`
-works run at once; the providers of one work are searched one after another,
-each under `--search-timeout`. A search that passes its timeout sends no further
-request. A timeout counts against the provider when its requests were in flight
-for at least half the timeout, not when the search only waited for its pacing
-turn. After three such timeouts of one provider in a row, the run leaves that
-provider out of its searches for the provider's `circuit_breaker_cooldown_s`,
-with a warning, and then searches it again. A provider left out counts as a
-failed search: a work found nowhere else ends `failed`, and a later run searches
-it again. A provider with a `min_search_timeout_s` (Gallica) is never left out,
-and downloads and other runs are unaffected. A download fetches what `--format`
-names and
-counts every expected page or file: a work whose expected items are all present,
-within the page limit, is `complete`; one with some of them is `partial`; one with
-none is `failed`, with the cause recorded. When the preferred candidate yields no
-file (it fails, or its provider holds only metadata), the next acceptable
-candidate in preference order is downloaded, and the work records every attempt's
-reason. A rerun downloads only the pages and files a work still lacks. A work that
-holds the files of one copy and is matched to another goes to `needs_review`
-unless `--force`, which deletes the other copy's files first. The size limits
-count the bytes written in this run and per work; at a limit, `--on-exceed stop`
-starts no further work and `skip` leaves the file out.
+works run at once; the providers of one work are searched at the same time, each
+with its own pacing and under `--search-timeout`, and its candidates are judged
+at the same time, within `judge.network.slots`. A search that passes its timeout
+sends no further request. A timeout counts against the provider when its
+requests were in flight for at least half the timeout, not when the search only
+waited for its pacing turn. After three such timeouts of one provider in a row,
+the run leaves that provider out of its searches for the provider's
+`circuit_breaker_cooldown_s`, with a warning, and then searches it again. A
+provider left out counts as a failed search: a work found nowhere else ends
+`failed`, and a later run searches it again. A provider with a
+`min_search_timeout_s` (Gallica) is never left out, and downloads and other runs
+are unaffected. A download fetches what `--format` names and counts every
+expected page or file: a work whose expected items are all present, within the
+page limit, is `complete`; one with some of them is `partial`; one with none is
+`failed`, with the cause recorded. When the preferred candidate yields no file
+(it fails, or its provider holds only metadata), the next acceptable candidate
+in preference order is downloaded, and the work records every attempt's reason.
+A rerun downloads only the pages and files a work still lacks. A work that holds
+the files of one copy and is matched to another goes to `needs_review` unless
+`--force`, which deletes the other copy's files first. The size limits count the
+bytes written in this run and per work; at a limit, `--on-exceed stop` starts no
+further work and `skip` leaves the file out.
 
 After the last download of the run and before `index.csv` is written, a
 post-phase can check the works it reached; a dry run and a run a size limit
@@ -541,7 +542,7 @@ type are an error (exit 2) that names the file and the key. The blocks:
   the smaller of it and `--max-pages` applies; `slots` caps that provider's
   concurrent downloads on the machine, else `coordination.default_slots`;
   `min_search_timeout_s` raises `--search-timeout` for that provider, unless
-  the run sets 0 (Gallica's 180 s covers the queue of several runs' searches
+  the run sets 0 (Gallica's 600 s covers the queue of several runs' searches
   behind its pacing); `network` sets the pacing, retries, timeout, TLS
   policy, impersonation, extra headers and circuit breaker. A key missing from a
   block keeps the provider's built-in profile, which the example shows. Google
@@ -632,7 +633,8 @@ manifest, and none of the DDB items tried had files that could be downloaded.
   images a minute. The Image API serves at most 1,500 pixels a side, and the
   manifests offer no PDF, so `--format pdf` takes the page images.
 - SBB's catalogue covers the whole library; the search asks only for records that
-  link to a digitized copy.
+  link to a digitized copy. Pages come at full size, since its image server answers
+  requests for scaled images with HTTP 429.
 - The Norwegian search covers books that anyone may read online, and every word of
   the title and the creator must match.
 - A search with a creator that finds nothing is repeated without the creator,
@@ -888,7 +890,9 @@ machine:
 
 - Pacing: each request reserves a send time at least `delay_ms` plus up to
   `jitter_ms` after the provider's previous one; a sender that wakes more than
-  `pacing_tolerance_ms` late reserves again, and every retry reserves anew.
+  `pacing_tolerance_ms` late reserves again, and every retry reserves anew. An
+  operation with a tighter published quota reserves a longer pause: 6.1 s after a
+  Gallica search, 12.1 s after a manifest.
 - Slots: a download holds one of the provider's `slots` for the whole transfer,
   renewed every `slot_renew_s`; a slot not renewed for `slot_ttl_s` expires, and
   a holder that lost its slot starts no further request.
@@ -1004,7 +1008,7 @@ The core never prints, prompts or exits; it reports through run events, and only
 never import `output/` or `matching/`, and `coord.py` and `net/` never import
 `providers/`; `tests/core/test_architecture.py` enforces these rules. The core is
 synchronous: a run owns one thread pool for its works and daemon threads for
-searches, so a stalled search never delays the process's exit; a search abandoned
+searches and judgments, so a stalled search never delays the process's exit; a search abandoned
 at its timeout is cancelled and starts no further request.
 
 ## Development

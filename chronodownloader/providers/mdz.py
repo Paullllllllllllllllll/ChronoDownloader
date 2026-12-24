@@ -91,6 +91,8 @@ def _api_record(doc: Any) -> SearchRecord | None:
 def parse_api_search(response: requests.Response) -> list[SearchRecord]:
     """Return the records of a JSON API answer.
 
+    An answer without hits carries ``numTotal`` 0 and no ``docs``.
+
     Raises:
         InvalidResponse: The answer is not JSON or holds no ``docs`` list.
     """
@@ -98,7 +100,9 @@ def parse_api_search(response: requests.Response) -> list[SearchRecord]:
         data = response.json()
     except ValueError as exc:
         raise InvalidResponse(KEY, response.url, "not JSON") from exc
-    docs = data.get("docs") if isinstance(data, Mapping) else None
+    if not isinstance(data, Mapping):
+        raise InvalidResponse(KEY, response.url, "not a JSON object")
+    docs = data.get("docs", [] if data.get("numTotal") == 0 else None)
     if not isinstance(docs, list):
         raise InvalidResponse(KEY, response.url, "no docs list")
     records = (_api_record(doc) for doc in docs)

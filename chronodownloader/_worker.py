@@ -8,7 +8,7 @@ what they return.
 Matching (:func:`match_work`). A work's current stored candidates are
 reused unless ``--research``; their stored judgments are reused when the
 configured model gave them. Without stored candidates the providers are
-searched one after another, each under the per-provider timeout
+searched at the same time, each under the per-provider timeout
 (:func:`~chronodownloader.net.run_with_deadline`, a daemon thread, cancelled
 when the deadline passes). Providers without a key are left out; providers
 the run paused count as failed searches. The match names the providers that
@@ -42,6 +42,7 @@ import sqlite3
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
@@ -94,7 +95,7 @@ from chronodownloader.providers.base import (
 from chronodownloader.providers.iiif_download import download_manifest, fetch_json
 from chronodownloader.providers.registry import host_key
 
-from ._runtime import Services
+from ._runtime import Services, side_by_side
 
 __all__ = [
     "DownloadOutcome",
@@ -409,22 +410,27 @@ class _Searched:
 
 
 def _search(services: Services, job: MatchJob, query: SearchQuery) -> _Searched:
-    """Search every provider not in *job*'s skip set.
+    """Search every provider not in *job*'s skip set, all of them at once.
 
-    A provider in *job*'s paused set counts as a failed search, so that a
-    work that finds nothing elsewhere ends ``failed`` and is retried.
+    Each provider is paced on its own, so the searches of one work wait for
+    the slowest library, not for the sum of all. The candidates keep the
+    order of *job*'s providers. A provider in *job*'s paused set counts as a
+    failed search, so that a work that finds nothing elsewhere ends
+    ``failed`` and is retried.
     """
     done = _Searched()
     entry = job.work.entry_id
-    for key in job.providers:
-        if key in job.skip:
-            continue
-        if key in job.paused:
+    keys = [key for key in job.providers if key not in job.skip]
+    asked = [key for key in keys if key not in job.paused]
+    calls = [partial(_provider_search, services, job, key, query) for key in asked]
+    answers = dict(zip(asked, side_by_side(calls, len(calls)), strict=True))
+    for key in keys:
+        if key not in answers:
             done.notes.append(f"{entry}: {key} search left out after repeated timeouts")
             done.failed += 1
             continue
         try:
-            records = _provider_search(services, job, key, query)
+            records = answers[key].result()
         except MissingApiKey:
             done.missing.append(key)
             continue
@@ -545,7 +551,11 @@ def _reused(
 def _judge(
     services: Services, job: MatchJob, query: SearchQuery, scored: list[Scored]
 ) -> tuple[list[Scored], Match | None]:
-    """Judge the candidates that need it; a refusal or outage ends matching."""
+    """Judge the candidates that need it, side by side.
+
+    A refusal or an outage ends matching; answers that arrived stay with
+    their candidates.
+    """
     thresholds = services.settings.judge.thresholds
     wanted = {
         id(candidate.record)
@@ -553,24 +563,22 @@ def _judge(
             [item.candidate() for item in scored], job.mode, thresholds
         )
     }
-    if not any(id(item.record) in wanted and item.answer is None for item in scored):
+    asked = [i for i, s in enumerate(scored) if id(s.record) in wanted and not s.answer]
+    if not asked:
         return scored, None
     judge = services.judge()
-    judged: list[Scored] = []
-    for index, item in enumerate(scored):
-        if id(item.record) not in wanted or item.answer is not None:
-            judged.append(item)
-            continue
+    calls = [partial(judge.judge_work, query, scored[index].record) for index in asked]
+    judged = list(scored)
+    stop: Match | None = None
+    futures = side_by_side(calls, services.settings.judge.network.slots)
+    for index, future in zip(asked, futures, strict=True):
         try:
-            answer = judge.judge_work(query, item.record)
+            judged[index] = _with_answer(scored[index], future.result())
         except JudgeUnavailable as exc:
-            rest = judged + scored[index:]
-            return rest, Match(deferral=(exc.reason, exc.retry_after))
+            stop = stop or Match(deferral=(exc.reason, exc.retry_after))
         except (JudgeRefused, MalformedAnswer) as exc:
-            rest = judged + scored[index:]
-            return rest, Match(failure=f"judge: {exc}")
-        judged.append(_with_answer(item, answer))
-    return judged, None
+            stop = stop or Match(failure=f"judge: {exc}")
+    return judged, stop
 
 
 def _with_answer(item: Scored, answer: WorkAnswer) -> Scored:

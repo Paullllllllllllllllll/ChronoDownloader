@@ -98,6 +98,15 @@ def test_a_bot_check_is_blocked_not_empty(
     assert excinfo.value.cause is Cause.BLOCKED
 
 
+def test_a_search_without_hits_is_empty(
+    server: ScriptedServer, network: Network
+) -> None:
+    """The API leaves ``docs`` out when nothing matches."""
+    body = b'{"params": {"query": "kogebog"}, "numTotal": 0, "facets": {}}'
+    server.script(SEARCH, body_reply(body, "application/json"))
+    assert Mdz().search(SearchQuery("kogebog"), network=network, limit=3) == []
+
+
 @pytest.mark.parametrize("body", [b"<html>Wartung</html>", b'{"error": "x"}'])
 def test_an_answer_without_docs_is_invalid(
     server: ScriptedServer, network: Network, body: bytes

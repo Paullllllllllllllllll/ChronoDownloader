@@ -18,13 +18,14 @@ from chronodownloader._worker import (
     unmask,
 )
 from chronodownloader.matching.answers import WorkAnswer
+from chronodownloader.matching.judge import JudgeUnavailable
 from chronodownloader.net import Cancelled, Network
 from chronodownloader.output.store import WorkInput
 from chronodownloader.providers.base import SearchRecord
 from chronodownloader.providers.registry import host_key
 from chronodownloader.settings import Settings
 from tests.providers.routed import RoutedSession, json_route
-from tests.run.support import FakeProvider, wiring
+from tests.run.support import PROVIDERS, FakeProvider, StubJudge, record, wiring
 
 MASKED = "https://api.europeana.eu/record/v2/9200/abc.json?wskey=***"
 
@@ -151,3 +152,49 @@ def test_the_search_without_the_creator_repeats_no_request(
 
     assert mdz.searches == ["Kochbuch / Rumpolt", "Kochbuch / None"]
     assert len(session.calls) == 1
+
+
+@dataclasses.dataclass
+class Meeting(FakeProvider):
+    """Answers only once every provider's search has begun."""
+
+    others: threading.Barrier = dataclasses.field(
+        default_factory=lambda: threading.Barrier(2)
+    )
+
+    def search(self, query: Any, *, network: Network, limit: int) -> list[Any]:
+        self.others.wait(10.0)
+        return super().search(query, network=network, limit=limit)
+
+
+def test_the_providers_of_a_work_are_searched_side_by_side(settings: Settings) -> None:
+    others = threading.Barrier(2)
+    fakes = [
+        Meeting(key, records={"koch": [record(key, "1", "Kochbuch")]}, others=others)
+        for key in PROVIDERS
+    ]
+    job = MatchJob(WorkInput("E1", "Kochbuch"), (), "fuzzy", PROVIDERS, 5, 0)
+
+    with Services.open(settings, wiring=wiring(fakes)) as services:
+        match = match_work(services, job)
+
+    assert match.searched == PROVIDERS
+    assert tuple(item.record.provider for item in match.candidates) == PROVIDERS
+
+
+def test_a_judge_outage_keeps_the_answers_that_arrived(settings: Settings) -> None:
+    fakes = [
+        FakeProvider(key, records={"koch": [record(key, "1", "Kochbuch")]})
+        for key in PROVIDERS
+    ]
+    outage = JudgeUnavailable("endpoint down", 99.0)
+    judge = StubJudge({"mdz:1": outage, "internet_archive:1": 0.97})
+    job = MatchJob(WorkInput("E1", "Kochbuch"), (), "judge", PROVIDERS, 5, 0)
+
+    with Services.open(settings, wiring=wiring(fakes, judge)) as services:
+        match = match_work(services, job)
+
+    assert match.deferral == ("endpoint down", 99.0)
+    first, second = match.candidates
+    assert first.answer is None
+    assert second.answer is not None and second.answer.same_work == 0.97

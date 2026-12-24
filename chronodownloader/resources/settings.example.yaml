@@ -38,7 +38,7 @@ judge:
     backoff_multiplier: 1.5
     max_backoff_s: 60.0
     timeout_s: 300
-    slots: 4                # concurrent requests on this machine
+    slots: 8                # concurrent requests on this machine
 
 # Decision model of classify and of the download post-phase (--decisions,
 # --classify); its requests take judge.network's policy and slot limit, with
@@ -99,8 +99,8 @@ providers:
     slots: 1
     network: {delay_ms: 300, jitter_ms: 150, max_attempts: 25}
   bnf_gallica:                    # BnF's quotas: 100 images, 15 MB a minute;
-    slots: 1                      # a search waits 6.5 s, a manifest 12.5 s
-    min_search_timeout_s: 180     # concurrent searches queue for that pacing
+    slots: 1                      # a search waits 6.1 s, a manifest 12.1 s
+    min_search_timeout_s: 600     # concurrent searches queue for that pacing
     network:
       delay_ms: 1200
       jitter_ms: 300

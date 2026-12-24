@@ -151,8 +151,8 @@ def configure(connection: sqlite3.Connection, busy_timeout: float) -> None:
 class _Backoff:
     """Waits between busy retries of one call, bounded by a total wait."""
 
-    def __init__(self, what: str, limit: float) -> None:
-        self.what = what
+    def __init__(self, what: Callable[[], str], limit: float) -> None:
+        self._what = what
         self.limit = limit
         self.started = time.monotonic()
         self.delay = RETRY_DELAY_MIN
@@ -167,7 +167,7 @@ class _Backoff:
         waited = time.monotonic() - self.started
         if waited >= self.limit:
             raise DatabaseBusyError(
-                f"Database {self.what} stayed busy for {waited:.1f} s "
+                f"Database {self._what()} stayed busy for {waited:.1f} s "
                 "(another connection holds a transaction).",
                 waited,
             ) from exc
@@ -176,7 +176,7 @@ class _Backoff:
             logger.warning(
                 "Database %s is busy (another connection holds a transaction); "
                 "retrying for up to %.0f s.",
-                self.what,
+                self._what(),
                 self.limit,
             )
         time.sleep(min(self.delay, self.limit - waited))
@@ -215,7 +215,7 @@ def connect(
         isolation_level=None,
         check_same_thread=check_same_thread,
     )
-    backoff = _Backoff(str(path), busy_timeout)
+    backoff = _Backoff(lambda: str(path), busy_timeout)
     try:
         while True:
             try:
@@ -254,7 +254,7 @@ def transact(
     Raises:
         DatabaseBusyError: The retries waited *busy_timeout* seconds in total.
     """
-    backoff = _Backoff(_database_name(connection), busy_timeout)
+    backoff = _Backoff(lambda: _database_name(connection), busy_timeout)
     try:
         while True:
             busy = _attempt(connection, func)
@@ -368,7 +368,7 @@ def read_only(
     if _is_wal_file(path):
         with contextlib.suppress(sqlite3.OperationalError):
             _recover(path, 0.0)
-    backoff = _Backoff(str(path), busy_timeout)
+    backoff = _Backoff(lambda: str(path), busy_timeout)
     while True:
         try:
             connection = _open_recovering(path, busy_timeout)

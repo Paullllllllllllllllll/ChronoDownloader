@@ -24,8 +24,8 @@ uv --directory <clone> run chronodownloader <command> [options]
 
 1. **Check the providers.** Run `providers --json`. Done when no provider you need
    has an open breaker (`breakers_open`; the stderr table names each cause and the
-   time it closes) or a missing key (`keys_missing`), and none is switched off in the
-   settings. Several runs may share one output root.
+   time it closes) or a missing key (`keys_missing`). Several runs may share one
+   output root.
 2. **Dry run.** Add `--dry-run --json` to the intended command. Done when it exits 0
    and `items_total` counts the intended works.
 3. **Search first** for a CSV of more than a few works: `search --input <csv>
@@ -63,10 +63,10 @@ uv --directory <clone> run chronodownloader <command> [options]
 - Keep the output root short: a work folder path past about 170 characters leaves no
   room for the file names under the Windows path limit, and the `naming` settings can
   add the creator and the year to every folder name.
-- What a library offers decides what a run can bring: Gallica serves page images
-  only, so `--format pdf` yields images there; e-manuscripta holds manuscripts;
-  `nb_norway` covers books anyone may read online; HathiTrust is metadata-only, and
-  DDB and DPLA records often have no files (README, Providers).
+- Before you explain an empty search, a work without files or a `blocked` provider,
+  read README, Providers: it gives each library's search quirks, what it delivers and
+  which ones are switched off. For works a run of an earlier version left `no_match`,
+  check `CHANGELOG.md` for repaired providers and rerun with `--research`.
 - Keys come from the environment; the settings name only the variables.
   `--matching fuzzy` serves only when `OPENROUTER_API_KEY` is unset. With the
   default `text_accept: null` it accepts nothing on its own: a score above
@@ -89,9 +89,7 @@ uv --directory <clone> run chronodownloader <command> [options]
 | exit 0 with `items_blocked` | another run holds those works; a dead run on this machine frees them at once, another machine's after 600 s; rerun later |
 | `items_deferred` | judge outage; rerun after `retry_after` |
 | `last_stopped` `breaker_open` or `quota_spent` | `providers` shows when the breaker closes or the quota resets; rerun then, not before |
-| warning `disabled providers left out: <keys>` | the settings switch them off because the library is offline or refuses the tool (README, Providers); `providers.<key>.enabled: true` switches one on again |
-| a failure or an open breaker with the cause `blocked` | the library answered with a bot check; report it and rerun later, and never work around the check |
-| `no_match` works from a run before v1.10.0 | that version read some bot checks as empty results (MDZ above all); rerun `download` or `search` with `--research` |
+| warning `disabled providers left out: <keys>` | switched off in the settings; README, Providers gives the reason and the switch |
 | warning `<provider> left out of this run's searches until <time>` | three searches of that provider in a row timed out; a work found nowhere else ends `failed`; rerun after that time, which searches it again |
 | exit 2: an older chronodownloader holds works in this store | a run of an earlier version still leases works, so the store cannot move to the new schema; rerun once it ends |
 | exit 2: the store carries a newer schema version than the tool knows | an older checkout opened a root a newer version has migrated; update the clone |

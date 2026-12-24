@@ -57,8 +57,8 @@ MANIFEST_URL = (
 )
 ITEM_URL = "https://gallica.bnf.fr/ark:/12148/{ark_id}"
 IMAGE_MAX_PX = 1500
-SEARCH_PACE_S = 6.5
-MANIFEST_PACE_S = 12.5
+SEARCH_PACE_S = 6.1
+MANIFEST_PACE_S = 12.1
 
 _NS = {
     "sru": "http://www.loc.gov/zing/srw/",

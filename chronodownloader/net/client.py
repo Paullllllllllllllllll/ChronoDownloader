@@ -176,7 +176,7 @@ _ORIGIN_BOUND_HEADERS = frozenset({"authorization", "proxy-authorization", "cook
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
-SLOT_POLL_S = 0.5
+SLOT_POLL_S = 0.1
 """The wait between two tries for a download slot of another provider."""
 
 ANSWER_TEXT_CHARS = 200

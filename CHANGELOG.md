@@ -1,5 +1,18 @@
 # Changelog
 
+- **v1.11.0** (24 December 2026) -- Faster runs at the same request rates. The libraries
+  of a work are searched at the same time instead of one after another, and its
+  candidates are judged at the same time, within `judge.network.slots`, whose default
+  rises from 4 to 8. The threads of a process share one connection to the coordination
+  database and take turns on it; before, they refused one another at its lock and slept.
+  On a fake network, searching 30 works in 5 libraries takes 20 s instead of 55, and
+  downloading 600 pages takes 4.1 s instead of 9.8; four processes with 10 threads each
+  now use the whole permitted rate and still keep every pause and slot limit. Gallica
+  searches and manifests follow BnF's quotas more closely (6.1 and 12.1 s apart), and a
+  Gallica search may queue for 600 s instead of 180, so that several runs at once do not
+  time out while they wait. An MDZ search without hits, which v1.10.0 reported as an
+  invalid response, is an empty result again; works it left `failed` are searched again
+  on a rerun. The skill points to the README for what each library offers.
 - **v1.10.2** (24 December 2026) -- Documentation pass. The README links the packaged
   example settings instead of copying their 248 lines, describes the `decisions` and
   `title_pages` blocks it had left out, and lists every core module under Architecture.

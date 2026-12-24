@@ -99,25 +99,37 @@ def test_the_state_folder_is_created_and_holds_the_database(
     assert rows == [{"key": "schema_version", "value": str(coord.SCHEMA_VERSION)}]
 
 
-def test_connections_stay_bounded_by_the_concurrent_threads(
-    opened: Callable[..., Coordinator],
+def test_the_threads_of_a_process_share_one_connection(
+    opened: Callable[..., Coordinator], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """With a connection each, threads would refuse one another at SQLite's lock
+    and sleep through its retries."""
+    made: list[sqlite3.Connection] = []
+
+    def connect(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        made.append(sqlite_module.connect(*args, **kwargs))
+        return made[-1]
+
+    monkeypatch.setattr(coord, "connect", connect)
     coordinator = opened("a")
-    for _ in range(25):
-        wave = [
-            threading.Thread(target=coordinator.reserve, args=(PROVIDER, 0.0, 0.0))
-            for _ in range(4)
-        ]
-        for thread in wave:
-            thread.start()
-        for thread in wave:
-            thread.join()
+    start = threading.Barrier(8)
+    sent: list[float] = []
 
-    assert 1 <= len(coordinator._connections) <= 4
-    assert len(coordinator._free) == len(coordinator._connections)
+    def reserve() -> None:
+        start.wait(5.0)
+        sent.extend(coordinator.reserve(PROVIDER, 1.0, 0.0) for _ in range(5))
+
+    threads = [threading.Thread(target=reserve) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(made) == 1
+    assert len(set(sent)) == 40
 
 
-def test_a_failed_transaction_returns_its_connection_and_an_open_one_is_closed(
+def test_a_failed_transaction_leaves_nothing_behind(
     opened: Callable[..., Coordinator],
 ) -> None:
     coordinator = opened("a")
@@ -128,28 +140,19 @@ def test_a_failed_transaction_returns_its_connection_and_an_open_one_is_closed(
 
     with pytest.raises(ValueError, match="boom"):
         coordinator._transact(fail)
-    assert len(coordinator._free) == 1
-    assert coordinator._transact(
-        lambda c: c.execute("SELECT COUNT(*) FROM pacing").fetchone()[0]
-    ) == (0)
-
-    connection = coordinator._checkout()
-    connection.execute("BEGIN")
-    coordinator._checkin(connection)
-    assert connection not in coordinator._connections
-    with pytest.raises(sqlite3.ProgrammingError):
-        connection.execute("SELECT 1")
+    assert coordinator.reserve(PROVIDER, 0.0, 0.0) > 0
+    assert [row["provider"] for row in read_rows(coordinator.path, "pacing")] == [
+        PROVIDER
+    ]
 
 
-def test_close_during_a_transaction_closes_its_connection_when_it_ends(
+def test_close_waits_for_a_running_transaction(
     opened: Callable[..., Coordinator],
 ) -> None:
     coordinator = opened("a")
     inside, release = threading.Event(), threading.Event()
-    used: list[sqlite3.Connection] = []
 
     def slow(connection: sqlite3.Connection) -> int:
-        used.append(connection)
         inside.set()
         release.wait(5.0)
         return int(connection.execute("SELECT 7").fetchone()[0])
@@ -160,39 +163,15 @@ def test_close_during_a_transaction_closes_its_connection_when_it_ends(
     )
     worker.start()
     assert inside.wait(5.0)
-    coordinator.close()
-    with pytest.raises(CoordinationError, match="closed"):
-        coordinator.reserve(PROVIDER, 0.0, 0.0)
+    closer = threading.Thread(target=coordinator.close)
+    closer.start()
     release.set()
     worker.join(5.0)
+    closer.join(5.0)
 
     assert results == [7]
-    assert coordinator._connections == set()
-    with pytest.raises(sqlite3.ProgrammingError):
-        used[0].execute("SELECT 1")
-
-
-def test_a_connection_opened_while_closing_is_closed_not_pooled(
-    opened: Callable[..., Coordinator], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    coordinator = opened("a")
-    held = coordinator._checkout()
-    made: list[sqlite3.Connection] = []
-
-    def connect_then_close(*args: Any, **kwargs: Any) -> sqlite3.Connection:
-        connection = sqlite_module.connect(*args, **kwargs)
-        made.append(connection)
-        coordinator.close()
-        return connection
-
-    monkeypatch.setattr(coord, "connect", connect_then_close)
     with pytest.raises(CoordinationError, match="closed"):
         coordinator.reserve(PROVIDER, 0.0, 0.0)
-    assert made[0] not in coordinator._connections
-    with pytest.raises(sqlite3.ProgrammingError):
-        made[0].execute("SELECT 1")
-    coordinator._checkin(held)
-    assert coordinator._connections == set()
 
 
 def test_another_schema_version_is_refused(

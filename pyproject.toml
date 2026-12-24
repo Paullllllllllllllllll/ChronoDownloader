@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chronodownloader"
-version = "1.10.2"
+version = "1.11.0"
 description = "Discover and download digitized historical sources from 19 digital libraries"
 readme = "README.md"
 license = "MIT"
