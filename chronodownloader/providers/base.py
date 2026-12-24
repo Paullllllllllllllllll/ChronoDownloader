@@ -47,6 +47,7 @@ from chronodownloader.coord import SlotLost, SlotToken
 from chronodownloader.net import BreakerOpen, Cause, QuotaSpent, RequestFailed
 
 if TYPE_CHECKING:
+    from chronodownloader.iiif import Canvas
     from chronodownloader.net import Network
 
 __all__ = [
@@ -74,6 +75,7 @@ __all__ = [
     "UnsupportedCapability",
     "item_id_from_url",
     "item_manifest_url",
+    "manifest_canvases",
     "manifest_url",
     "page_item",
     "page_limit",
@@ -479,19 +481,35 @@ def item_manifest_url(provider: object, item_id: str) -> str | None:
     return found or None
 
 
+def manifest_canvases(
+    provider: object, manifest: Mapping[str, Any]
+) -> list[Canvas] | None:
+    """Return *provider*'s own reading of a manifest's canvases, or None.
+
+    The optional adapter hook ``canvases(manifest) -> list[Canvas]`` serves a
+    library whose image sizes the generic download cannot guess (Gallica).
+    """
+    hook = getattr(provider, "canvases", None)
+    if hook is None:
+        return None
+    found: list[Canvas] = hook(manifest)
+    return found
+
+
 class Provider(Protocol):
     """A library adapter.
 
     Besides the members below, an adapter may define the optional hooks
     ``manifest_url(url) -> str`` (see :func:`manifest_url`),
-    ``item_id_from_url(url) -> str | None`` (see :func:`item_id_from_url`)
-    and ``item_manifest_url(item_id) -> str | None`` (see
-    :func:`item_manifest_url`).
+    ``item_id_from_url(url) -> str | None`` (see :func:`item_id_from_url`),
+    ``item_manifest_url(item_id) -> str | None`` (see
+    :func:`item_manifest_url`) and ``canvases(manifest) -> list[Canvas]``
+    (see :func:`manifest_canvases`).
     """
 
     @property
     def key(self) -> str:
-        """The provider key, one of the 17 settings keys."""
+        """The provider key, one of the settings keys."""
         ...
 
     @property

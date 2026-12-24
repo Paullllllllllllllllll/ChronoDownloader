@@ -32,6 +32,7 @@ from chronodownloader.providers.base import (
     SearchQuery,
     SearchRecord,
 )
+from chronodownloader.providers.bnf_gallica import MANIFEST_URL as GALLICA_MANIFEST_URL
 from chronodownloader.providers.europeana import (
     API_BASE_URL,
     KEY,
@@ -77,10 +78,8 @@ places its page on Gallica."""
 CONTRIBUTED_RECORD = (
     "https://api.europeana.eu/record/v2/9200365/item_GALLICA_PAGES.json"
 )
-GALLICA_ARK_ID = "/794/ark__12148_bpt6k12345q"
-GALLICA_OWN_MANIFEST = (
-    "https://gallica.bnf.fr/iiif/ark:/12148/bpt6k12345q/manifest.json"
-)
+GALLICA_ARK_ID = GALLICA_ID
+GALLICA_OWN_MANIFEST = GALLICA_MANIFEST_URL.format(ark_id="bpt6k114423k")
 
 
 def _search(
@@ -445,9 +444,9 @@ def test_a_gallica_record_downloads_through_gallicas_own_manifest(
     session = RoutedSession(
         {
             GALLICA_OWN_MANIFEST: fixture_route(
-                "bnf_gallica", "manifest_bpt6k12345q.json"
+                "bnf_gallica", "manifest_bpt6k114423k.json"
             ),
-            "https://gallica.bnf.fr/iiif/ark:/12148/bpt6k12345q/": jpeg_route(),
+            "https://openapi.bnf.fr/image/": jpeg_route(),
         }
     )
     result = _download(
@@ -459,6 +458,7 @@ def test_a_gallica_record_downloads_through_gallicas_own_manifest(
     )
     assert result.complete
     assert session.urls()[0] == GALLICA_OWN_MANIFEST
+    assert all(url.endswith("/full/1062,/0/default.jpg") for url in session.urls()[1:])
     assert not any("iiif.europeana.eu" in url for url in session.urls())
     assert {r.provider for r in coordinator.reservations} == {"bnf_gallica"}
 

@@ -85,6 +85,7 @@ uv --directory <clone> run chronodownloader <command> [options]
 | exit 0 with `items_blocked` | another run holds those works; a dead run on this machine frees them at once, another machine's after 600 s; rerun later |
 | `items_deferred` | judge outage; rerun after `retry_after` |
 | `last_stopped` `breaker_open` or `quota_spent` | `providers` shows when the breaker closes or the quota resets; rerun then, not before |
+| warning `disabled providers left out: <keys>` | the settings switch them off because the library is offline or refuses the tool (README, Providers); `providers.<key>.enabled: true` switches one on again |
 | warning `<provider> left out of this run's searches until <time>` | three searches of that provider in a row timed out; a work found nowhere else ends `failed`; rerun after that time, which searches it again |
 | exit 2: an older chronodownloader holds works in this store | a run of an earlier version still leases works, so the store cannot move to the new schema; rerun once it ends |
 | exit 2: the store carries a newer schema version than the tool knows | an older checkout opened a root a newer version has migrated; update the clone |

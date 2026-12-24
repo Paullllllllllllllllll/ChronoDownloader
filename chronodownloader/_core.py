@@ -588,7 +588,7 @@ class ProviderState:
 
 @dataclass(frozen=True)
 class ProvidersReport:
-    """The 17 providers in the settings order."""
+    """The providers in the settings order."""
 
     providers: tuple[ProviderState, ...] = ()
 

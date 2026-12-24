@@ -1,0 +1,210 @@
+{
+ "_links": {
+  "self": {
+   "href": "https://api.nb.no/catalog/v1/items?q=kogebog&searchType=FIELD_RESTRICTED_SEARCH&digitalAccessibleOnly=true&filter=mediatype:b%C3%B8ker&page=0&size=4"
+  },
+  "next": {
+   "href": "https://api.nb.no/catalog/v1/items?q=kogebog&searchType=FIELD_RESTRICTED_SEARCH&digitalAccessibleOnly=true&filter=mediatype:b%C3%B8ker&page=1&size=4"
+  },
+  "last": {
+   "href": "https://api.nb.no/catalog/v1/items?q=kogebog&searchType=FIELD_RESTRICTED_SEARCH&digitalAccessibleOnly=true&filter=mediatype:b%C3%B8ker&page=5&size=4"
+  }
+ },
+ "page": {
+  "number": 0,
+  "size": 4,
+  "totalElements": 23,
+  "totalPages": 6
+ },
+ "_embedded": {
+  "items": [
+   {
+    "id": "45def5754be798629d5638abf908a828",
+    "_links": {
+     "self": {
+      "href": "https://api.nb.no:443/catalog/v1/items/45def5754be798629d5638abf908a828"
+     },
+     "mods": {
+      "href": "https://api.nb.no:443/catalog/v1/metadata/45def5754be798629d5638abf908a828/mods"
+     },
+     "dublincore": {
+      "href": "https://api.nb.no:443/catalog/v1/metadata/45def5754be798629d5638abf908a828/dublincore"
+     },
+     "presentation": {
+      "href": "https://api.nb.no:443/catalog/v1/iiif/45def5754be798629d5638abf908a828/manifest"
+     },
+     "enw": {
+      "href": "https://api.nb.no:443/catalog/v1/reference/45def5754be798629d5638abf908a828/enw"
+     },
+     "ris": {
+      "href": "https://api.nb.no:443/catalog/v1/reference/45def5754be798629d5638abf908a828/ris"
+     },
+     "wiki": {
+      "href": "https://api.nb.no:443/catalog/v1/reference/45def5754be798629d5638abf908a828/wiki"
+     },
+     "thumbnail_custom": {
+      "href": "https://www.nb.no/services/image/resolver/URN:NBN:no-nb_digibok_2013071508197_C1/full/{width},{height}/0/native.jpg",
+      "templated": true
+     },
+     "thumbnail_large": {
+      "href": "https://www.nb.no/services/image/resolver/URN:NBN:no-nb_digibok_2013071508197_C1/full/0,200/0/native.jpg"
+     },
+     "thumbnail_medium": {
+      "href": "https://www.nb.no/services/image/resolver/URN:NBN:no-nb_digibok_2013071508197_C1/full/0,128/0/native.jpg"
+     },
+     "thumbnail_small": {
+      "href": "https://www.nb.no/services/image/resolver/URN:NBN:no-nb_digibok_2013071508197_C1/full/0,64/0/native.jpg"
+     }
+    },
+    "accessInfo": {
+     "accessAllowedFrom": "EVERYWHERE",
+     "accessInfoLastModified": "2024-01-03T12:07:11.557Z",
+     "isDigital": true,
+     "isPublicDomain": true,
+     "license": "publicdomain",
+     "viewability": "ALL"
+    },
+    "metadata": {
+     "identifiers": {
+      "sesamId": "45def5754be798629d5638abf908a828",
+      "oaiId": "oai:nb.bibsys.no:999715990504702202",
+      "urn": "URN:NBN:no-nb_digibok_2013071508197"
+     },
+     "title": "Kogebog I",
+     "titleInfos": [
+      {
+       "title": "Kogebog I"
+      }
+     ],
+     "mediaTypes": [
+      "bøker"
+     ],
+     "creators": [
+      "Erken, Henriette Schønberg"
+     ],
+     "geographic": {
+      "city": "Kristiania"
+     },
+     "originInfo": {
+      "publisher": "Aschehoug",
+      "issued": "1903",
+      "firstIndexTime": "2025-06-11T13:14:03.894Z",
+      "firstDigitalContentTime": "2016-01-21T15:15:28.746Z",
+      "indexLastModified": "2026-02-25T16:47:33.552Z"
+     },
+     "languages": [
+      {
+       "code": "nob"
+      }
+     ],
+     "pageCount": 247,
+     "contentClasses": [
+      "public",
+      "legaldeposit",
+      "jp2",
+      "publicdomain"
+     ],
+     "metadataClasses": [
+      "public"
+     ]
+    }
+   },
+   {
+    "id": "5fa89cdd14608daecae8a727adea3f6f",
+    "_links": {
+     "self": {
+      "href": "https://api.nb.no:443/catalog/v1/items/5fa89cdd14608daecae8a727adea3f6f"
+     },
+     "mods": {
+      "href": "https://api.nb.no:443/catalog/v1/metadata/5fa89cdd14608daecae8a727adea3f6f/mods"
+     },
+     "dublincore": {
+      "href": "https://api.nb.no:443/catalog/v1/metadata/5fa89cdd14608daecae8a727adea3f6f/dublincore"
+     },
+     "presentation": {
+      "href": "https://api.nb.no:443/catalog/v1/iiif/5fa89cdd14608daecae8a727adea3f6f/manifest"
+     },
+     "enw": {
+      "href": "https://api.nb.no:443/catalog/v1/reference/5fa89cdd14608daecae8a727adea3f6f/enw"
+     },
+     "ris": {
+      "href": "https://api.nb.no:443/catalog/v1/reference/5fa89cdd14608daecae8a727adea3f6f/ris"
+     },
+     "wiki": {
+      "href": "https://api.nb.no:443/catalog/v1/reference/5fa89cdd14608daecae8a727adea3f6f/wiki"
+     },
+     "thumbnail_custom": {
+      "href": "https://www.nb.no/services/image/resolver/URN:NBN:no-nb_digibok_2018021348040_C1/full/{width},{height}/0/native.jpg",
+      "templated": true
+     },
+     "thumbnail_large": {
+      "href": "https://www.nb.no/services/image/resolver/URN:NBN:no-nb_digibok_2018021348040_C1/full/0,200/0/native.jpg"
+     },
+     "thumbnail_medium": {
+      "href": "https://www.nb.no/services/image/resolver/URN:NBN:no-nb_digibok_2018021348040_C1/full/0,128/0/native.jpg"
+     },
+     "thumbnail_small": {
+      "href": "https://www.nb.no/services/image/resolver/URN:NBN:no-nb_digibok_2018021348040_C1/full/0,64/0/native.jpg"
+     }
+    },
+    "accessInfo": {
+     "accessAllowedFrom": "EVERYWHERE",
+     "accessInfoLastModified": "2026-05-12T09:29:04.721Z",
+     "isDigital": true,
+     "isPublicDomain": false,
+     "license": "bokhylla",
+     "viewability": "ALL"
+    },
+    "metadata": {
+     "identifiers": {
+      "sesamId": "5fa89cdd14608daecae8a727adea3f6f",
+      "oaiId": "oai:nb.bibsys.no:998320818334702202",
+      "urn": "URN:NBN:no-nb_digibok_2018021348040"
+     },
+     "title": "Vegetarisk Kogebog",
+     "titleInfos": [
+      {
+       "title": "Vegetarisk Kogebog"
+      }
+     ],
+     "mediaTypes": [
+      "bøker"
+     ],
+     "creators": [
+      "Lindberg, Marie",
+      "Nelson, N.P."
+     ],
+     "nameauthors": [
+      "Lindberg, Marie",
+      "Nelson, N.P."
+     ],
+     "geographic": {
+      "city": "Kristiania"
+     },
+     "originInfo": {
+      "publisher": "Den norske Bogmission",
+      "issued": "1910",
+      "firstIndexTime": "2025-06-12T00:11:04.033Z",
+      "firstDigitalContentTime": "2018-03-16T08:59:49.575Z",
+      "indexLastModified": "2026-09-05T12:22:00.137Z"
+     },
+     "languages": [
+      {
+       "code": "nob"
+      }
+     ],
+     "pageCount": 195,
+     "contentClasses": [
+      "public",
+      "legaldeposit",
+      "jp2",
+      "bokhyllalisens"
+     ],
+     "metadataClasses": [
+      "public"
+     ]
+    }
+   }
+  ]
+ }
+}

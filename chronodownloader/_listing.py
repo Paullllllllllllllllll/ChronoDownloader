@@ -15,7 +15,7 @@ Store.drop` deletes their rows, recorded files, staging folders and
 ``blocked``); ``index.csv`` is rendered afterwards. A dry run lists the same
 through the store's dry run, which only reads.
 
-Providers. The 17 providers in the settings order, each with its
+Providers. The providers in the settings order, each with its
 capabilities, its key's environment variable and whether it is set, and the
 breaker and quota state the coordination database holds, read without
 writing (:func:`~chronodownloader.coord.read_snapshot`).
@@ -351,7 +351,11 @@ def provider_state(
         )
     capabilities = adapter.capabilities
     variable, key_set = _key_of(settings, capabilities.api_key)
-    available = bool(getattr(adapter, "available", True))
+    configured = bool(getattr(adapter, "available", True))
+    enabled = settings.providers[key].enabled
+    note = None if enabled else "disabled in the settings"
+    if not configured:
+        note = "not configured in the settings"
     state = ProviderState(
         key=key,
         iiif=capabilities.iiif,
@@ -360,8 +364,8 @@ def provider_state(
         image_max_px=capabilities.image_max_px,
         api_key=variable,
         key_set=key_set,
-        available=available,
-        note=None if available else "not configured in the settings",
+        available=configured and enabled,
+        note=note,
     )
     breaker = snapshot.breakers.get(key)
     if breaker is not None:

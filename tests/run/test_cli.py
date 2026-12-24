@@ -108,7 +108,7 @@ def test_a_failed_gate_check_leaves_the_exit_code_and_is_counted(
     payload, err = one_line(capsys)
     assert (payload["items_complete"], payload["gate_failed"]) == (2, 2)
     assert (payload["gate_checks"], payload["gate_requests"]) == (0, 0)
-    assert "Gate (shadow, model typesafe/jev-1.14): 0 request(s)" in err
+    assert "Gate (shadow, model typesafe/jev-1.16): 0 request(s)" in err
     assert "mdz:bsb1" in err
 
 

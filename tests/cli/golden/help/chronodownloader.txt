@@ -1,6 +1,6 @@
 usage: chronodownloader [-h] COMMAND ...
 
-Discover and download digitized historical sources from 17 digital libraries: search the
+Discover and download digitized historical sources from 19 digital libraries: search the
 providers, judge the candidates and download the preferred copy into an output root with a SQLite
 store.
 

@@ -28,6 +28,7 @@ from typing import Any, ClassVar
 from urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit, urlunsplit
 
 from chronodownloader.coord import SlotToken
+from chronodownloader.iiif import Canvas
 from chronodownloader.net import Network
 from chronodownloader.settings import Settings
 
@@ -51,6 +52,7 @@ from .base import (
     SearchRecord,
     source_id_of,
 )
+from .bnf_gallica import IMAGE_MAX_PX, MANIFEST_PACE_S, sized_canvases
 from .bnf_gallica import MANIFEST_URL as GALLICA_MANIFEST_URL
 from .iiif_download import download_manifest, fetch_json, manifest_page_refs
 
@@ -95,6 +97,15 @@ def build_manifest_url(euro_id: str, *, prefer_v3: bool = True) -> str | None:
     collection_id, record_id = parts[-2], parts[-1]
     url = f"{EUROPEANA_MANIFEST_HOST}/presentation/{collection_id}/{record_id}/manifest"
     return f"{url}?format=3" if prefer_v3 else url
+
+
+def _gallica_canvases(
+    url: str, euro_id: str, manifest: Mapping[str, Any], max_px: int
+) -> list[Canvas] | None:
+    """Return the sized canvases of Gallica's own manifest, None for any other."""
+    if url != gallica_manifest_url(euro_id):
+        return None
+    return sized_canvases(manifest, min(max_px, IMAGE_MAX_PX))
 
 
 def gallica_manifest_url(euro_id: str) -> str | None:
@@ -359,8 +370,15 @@ class EuropeanaProvider:
     def _fetch_manifest(
         self, network: Network, url: str, source_id: str, slot: SlotToken | None
     ) -> Mapping[str, Any]:
-        fetch_url = self.manifest_url(url)
-        return fetch_json(network, KEY, fetch_url, slot=slot, item=source_id)
+        pace_s = MANIFEST_PACE_S if url == gallica_manifest_url(source_id) else 0.0
+        return fetch_json(
+            network,
+            KEY,
+            self.manifest_url(url),
+            slot=slot,
+            item=source_id,
+            pace_s=pace_s,
+        )
 
     def _record_url(self, source_id: str) -> str:
         return f"{RECORD_API_BASE}/{source_id.strip('/')}.json"
@@ -393,6 +411,7 @@ class EuropeanaProvider:
             staging_dir=staging_dir,
             request=request,
             manifest_url=url,
+            canvases=_gallica_canvases(url, source_id, manifest, IMAGE_MAX_PX),
         )
         collector.absorb(result)
         if not has_content(result) and result.stopped is None and source_id:
@@ -419,7 +438,12 @@ class EuropeanaProvider:
         source_id = source_id_of(record_or_id)
         url = self._manifest_url(record_or_id)
         manifest = self._fetch_manifest(network, url, source_id, None)
-        return manifest_page_refs(manifest, first_n=first_n, max_px=max_px)
+        return manifest_page_refs(
+            manifest,
+            first_n=first_n,
+            max_px=max_px,
+            canvases=_gallica_canvases(url, source_id, manifest, max_px),
+        )
 
     def item_id_from_url(self, url: str) -> str | None:
         """Return the record id of an item page or of a Manifest API URL.

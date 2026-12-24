@@ -1,5 +1,21 @@
 # Changelog
 
+- **v1.10.0** (24 December 2026) -- Provider repairs after a live check of every
+  library. MDZ and e-rara challenge clients that call themselves a browser, and MDZ
+  searches had been reading the challenge page as "no hits": requests now name the
+  HTTP library as the client, a challenge page counts as `blocked`, and MDZ's dead
+  HTML fallback is gone. Works that ended `no_match` may have copies there; run them
+  again with `--research`. Gallica moves to BnF's API hosts
+  (`openapi.bnf.fr`) without browser impersonation, paced per operation within the
+  published quotas and with pages at up to 1,500 pixels; it offers no PDF there. SBB
+  searches return digitized items only. New providers: `e_manuscripta` (Swiss
+  manuscripts) and `nb_norway` (National Library of Norway). The new provider setting
+  `enabled` leaves a library out of every search; Anna's Archive, the British
+  Library, the Library of Congress, BNE and Google Books are off by default and keep
+  their adapters. The decision model is `typesafe/jev-1.16`, at half the price of
+  jev-1.14; with it `same_work_reject` moves from .1 to .05, which on the 294
+  evaluation pairs leaves 6 works for review instead of 14 and makes no wrong
+  automatic decision. Judgments of the earlier model are not reused.
 - **v1.9.0** (6 December 2026) -- Refreshed dependencies within their current majors:
   `pyyaml` from 6.0.3 to 6.0.4 and the dev stub package `types-pyyaml` from
   6.0.12.20261103 to 6.0.12.20261122, with both `>=` floors in `pyproject.toml`

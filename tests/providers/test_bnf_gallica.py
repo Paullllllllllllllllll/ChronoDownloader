@@ -20,7 +20,6 @@ from chronodownloader.providers.base import (
     InvalidResponse,
     ProviderBlocked,
     SearchQuery,
-    SearchRecord,
 )
 from chronodownloader.providers.bnf_gallica import (
     MANIFEST_URL,
@@ -28,10 +27,11 @@ from chronodownloader.providers.bnf_gallica import (
     BnfGallica,
     build_query,
     parse_search,
+    sized_canvases,
 )
 from chronodownloader.providers.registry import Registry
 from chronodownloader.settings import Settings
-from tests.iiif.support import FULL, jpeg, json_reply, pdf, v2_manifest
+from tests.iiif.support import jpeg, json_reply, pdf, v2_manifest
 from tests.net.support import Reply, ScriptedServer
 
 from .routing import (
@@ -47,6 +47,10 @@ from .routing import (
 
 SRU = local_path(SRU_URL)
 ARK = "bpt6k123"
+RECORDED = "bpt6k114423k"
+IMAGES = (
+    f"https://openapi.bnf.fr/image/iiif/gallica/1.0.0/image/v3/ark:/12148/{RECORDED}"
+)
 MANIFEST = local_path(MANIFEST_URL.format(ark_id=ARK))
 EMPTY_SRU = (
     b'<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/">'
@@ -93,7 +97,6 @@ def test_the_search_sends_the_sru_query(
         "operation": ["searchRetrieve"],
         "query": [r'dc.title all "Le \"cuisinier\"" and dc.creator all "Viard"'],
         "maximumRecords": ["3"],
-        "recordSchema": ["oai_dc"],
     }
 
 
@@ -173,21 +176,20 @@ def test_item_url_is_the_landing_page() -> None:
 
 
 def test_the_recorded_search_parses(server: ScriptedServer, network: Network) -> None:
-    """Synthetic SRU answer (Gallica answered 403 when recording)."""
+    """Live answer of 24.12.2026 for "cuisinier françois" by La Varenne."""
     server.script(
         SRU,
-        body_reply(fixture_bytes("bnf_gallica", "sru_cuisinier_royal.xml"), "text/xml"),
+        body_reply(fixture_bytes("bnf_gallica", "sru_la_varenne.xml"), "text/xml"),
     )
     results = BnfGallica().search(
-        SearchQuery("cuisinier royal"), network=network, limit=3
+        SearchQuery("cuisinier françois"), network=network, limit=3
     )
-    assert [r.source_id for r in results] == ["bpt6k12345q", "bpt6k67890r"]
-    first, second = results
-    assert first.title == "Le cuisinier royal"
-    assert first.creators == ("Viard, Alexandre", "Fouret, Léon")
-    assert first.date == "1817"
-    assert second.creators == ("Viard, Alexandre",)
-    assert all(r.provider == "bnf_gallica" for r in results)
+    assert len(results) == 3
+    first = results[0]
+    assert first.source_id == "bpt6k87097579"
+    assert first.title.startswith("Le Cuisinier françois")
+    assert first.creators[0].startswith("La Varenne")
+    assert first.date == "1700"
 
 
 # Download
@@ -255,45 +257,48 @@ def test_gallica_rendering_survives_failed_image_downloads(
     assert not result.complete
 
 
-def test_gallica_uses_the_shared_page_loop_with_its_key(
+def _serve_recorded(server: ScriptedServer) -> None:
+    manifest = fixture_json("bnf_gallica", f"manifest_{RECORDED}.json")
+    server.script(
+        local_path(MANIFEST_URL.format(ark_id=RECORDED)), json_reply(manifest)
+    )
+
+
+def test_pages_are_requested_at_the_largest_size_the_api_serves(
     server: ScriptedServer, network: Network, tmp_path: Path
 ) -> None:
-    """Page images are staged by canvas position under the Gallica key."""
-    manifest = fixture_json("bnf_gallica", "manifest_bpt6k12345q.json")
-    server.script(
-        local_path(MANIFEST_URL.format(ark_id="bpt6k12345q")), json_reply(manifest)
-    )
-    for page in ("f1", "f2"):
-        server.script(
-            f"/gallica.bnf.fr/iiif/ark:/12148/bpt6k12345q/{page}{FULL}", jpeg()
-        )
-    record = SearchRecord("bnf_gallica", "bpt6k12345q", "Le cuisinier royal")
-    result = BnfGallica().download(
-        record,
-        network=network,
-        staging_dir=tmp_path,
-        request=DownloadRequest(slot_of("bnf_gallica"), format="images"),
-    )
-    assert result.provider == "bnf_gallica"
-    assert result.source_id == "bpt6k12345q"
+    """``max`` gives half the size and a width beyond the page's is refused, so
+    the width is computed from the canvas (1,239 by 1,749 pixels)."""
+    _serve_recorded(server)
+    for page in (1, 2, 3):
+        server.script(local_path(f"{IMAGES}/f{page}/full/1062,/0/default.jpg"), jpeg())
+    result = _download(network, tmp_path, format="images", ark=RECORDED)
     assert result.complete
+    assert result.part("images").available == 3
     assert sorted(p.name for p in tmp_path.iterdir() if p.is_file()) == [
         "p00001.jpg",
         "p00002.jpg",
+        "p00003.jpg",
     ]
-    assert requested_paths(server)[0].endswith("/bpt6k12345q/manifest.json")
+    assert len(requested_paths(server)) == 4
+
+
+def test_a_page_smaller_than_the_cap_keeps_its_native_width() -> None:
+    manifest = fixture_json("bnf_gallica", f"manifest_{RECORDED}.json")
+    (first, *_rest) = sized_canvases(manifest, 5000)
+    assert first.source is not None
+    assert first.source.url == f"{IMAGES}/f1/full/1239,/0/default.jpg"
 
 
 def test_pages_lists_the_first_canvases(
     server: ScriptedServer, network: Network
 ) -> None:
-    manifest = fixture_json("bnf_gallica", "manifest_bpt6k12345q.json")
-    server.script(
-        local_path(MANIFEST_URL.format(ark_id="bpt6k12345q")), json_reply(manifest)
-    )
-    refs = BnfGallica().pages("bpt6k12345q", network=network, first_n=5, max_px=800)
-    assert [(ref.item, ref.label) for ref in refs] == [
-        ("p00001", "NP"),
-        ("p00002", "1"),
-    ]
-    assert refs[0].service == "https://gallica.bnf.fr/iiif/ark:/12148/bpt6k12345q/f1"
+    _serve_recorded(server)
+    refs = BnfGallica().pages(RECORDED, network=network, first_n=2, max_px=800)
+    assert [ref.item for ref in refs] == ["p00001", "p00002"]
+    assert refs[0].urls == (f"{IMAGES}/f1/full/566,/0/default.jpg",)
+
+
+def test_a_website_manifest_address_is_read_from_the_api() -> None:
+    website = f"https://gallica.bnf.fr/iiif/ark:/12148/{RECORDED}/manifest.json"
+    assert BnfGallica().manifest_url(website) == MANIFEST_URL.format(ark_id=RECORDED)

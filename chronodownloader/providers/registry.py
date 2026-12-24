@@ -1,4 +1,4 @@
-"""The provider registry: the 17 keys, lazy construction, the hosts' keys.
+"""The provider registry: the keys, lazy construction, the hosts' keys.
 
 Each key names a module ``chronodownloader.providers.<key>`` that defines
 ``build(settings) -> Provider`` and one provider class whose class
@@ -173,7 +173,7 @@ class Registry:
 
     @property
     def keys(self) -> tuple[str, ...]:
-        """Return the 17 provider keys in the settings order."""
+        """Return the provider keys in the settings order."""
         return PROVIDER_KEYS
 
     def get(self, key: str) -> Provider:

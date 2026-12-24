@@ -97,10 +97,13 @@ def fetch_json(
     *,
     slot: SlotToken | None = None,
     item: str = "",
+    pace_s: float = 0.0,
 ) -> Mapping[str, Any]:
     """Fetch a JSON object, such as a manifest.
 
-    Errors name *url* with its credentials masked.
+    *pace_s* is the pause the provider needs after this request when it is
+    longer than its ``delay_ms``. Errors name *url* with its credentials
+    masked.
 
     Raises:
         ItemNotFound: The provider answered 404 or 410.
@@ -110,7 +113,7 @@ def fetch_json(
     """
     try:
         with serving(network, url, provider, slot) as key:
-            response = network.request(key, "GET", url, slot=slot)
+            response = network.request(key, "GET", url, slot=slot, pace_s=pace_s)
     except (RequestFailed, BreakerOpen, QuotaSpent, SlotLost) as exc:
         raise provider_error(provider, exc, item or redact_url(url)) from exc
     try:
@@ -363,7 +366,7 @@ def _stage_pages(
     )
 
 
-def download_manifest(
+def download_manifest(  # noqa: PLR0913 - the canvases a library reads its own way
     network: Network,
     provider: str,
     manifest: Mapping[str, Any],
@@ -373,6 +376,7 @@ def download_manifest(
     request: DownloadRequest,
     manifest_url: str = "",
     image_max_px: int | None = None,
+    canvases: list[Canvas] | None = None,
 ) -> DownloadResult:
     """Stage a fetched manifest's files and report their completeness.
 
@@ -380,7 +384,8 @@ def download_manifest(
     metadata. ``pdf`` and ``both`` try the best rendering; ``pdf`` falls back
     to the page images when the manifest offers none or none could be
     fetched; ``images`` and ``both`` stage the page images within the page
-    limit. *image_max_px* is the provider's image size cap.
+    limit. *image_max_px* is the provider's image size cap; *canvases*
+    replaces the canvases read from the manifest.
 
     Raises:
         OSError: A file could not be written.
@@ -395,7 +400,8 @@ def download_manifest(
         pdf = run.stage_rendering(renderings)
         parts.append(pdf)
         rendering_failed = not pdf.complete and run.stopped is None
-    canvases = extract_canvases(manifest)
+    if canvases is None:
+        canvases = extract_canvases(manifest)
     wants_images = (
         request.format == "images"
         or (request.format == "both" and (canvases or not renderings))
@@ -407,9 +413,15 @@ def download_manifest(
 
 
 def manifest_page_refs(
-    manifest: Mapping[str, Any], *, first_n: int, max_px: int
+    manifest: Mapping[str, Any],
+    *,
+    first_n: int,
+    max_px: int,
+    canvases: list[Canvas] | None = None,
 ) -> list[PageRef]:
     """Return the first *first_n* canvases as page references at *max_px*.
+
+    *canvases* replaces the canvases read from the manifest.
 
     A service-backed canvas gets the capped speculative sizes and its service
     base; a direct canvas its whole-image URL; a canvas without a source is
@@ -421,7 +433,9 @@ def manifest_page_refs(
     if first_n < 1:
         raise ValueError(f"first_n must be at least 1, got {first_n}")
     refs: list[PageRef] = []
-    for canvas in extract_canvases(manifest)[:first_n]:
+    if canvases is None:
+        canvases = extract_canvases(manifest)
+    for canvas in canvases[:first_n]:
         source = canvas.source
         if source is None:
             continue

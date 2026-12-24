@@ -210,10 +210,10 @@ class TestSessionSelection:
         self, make_network: NetworkFactory
     ) -> None:
         client = make_network(
-            settings_with(), curl_loader=lambda: backend(FakeCurlSession())
+            settings_with("bne", impersonate="chrome"),
+            curl_loader=lambda: backend(FakeCurlSession()),
         )
         assert isinstance(client.session_for("bne"), ImpersonatingSession)
-        assert isinstance(client.session_for("bnf_gallica"), ImpersonatingSession)
         assert not isinstance(client.session_for("mdz"), ImpersonatingSession)
         assert client.session_for("mdz") is client.session_for("loc")
 

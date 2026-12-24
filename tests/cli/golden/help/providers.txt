@@ -1,6 +1,6 @@
 usage: chronodownloader providers [-h] [--json] [--settings FILE]
 
-List the 17 provider keys with their capabilities, key status, circuit-breaker state and quota.
+List the 19 provider keys with their capabilities, key status, circuit-breaker state and quota.
 
 options:
   -h, --help       show this help message and exit

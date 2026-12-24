@@ -15,11 +15,9 @@ from requests.adapters import HTTPAdapter
 
 __all__ = ["DEFAULT_HEADERS", "USER_AGENT", "build_session"]
 
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-)
-"""A browser User-Agent; some providers answer the requests default with 403."""
+USER_AGENT = requests.utils.default_user_agent()
+"""The HTTP library's own name. Bot checks such as Anubis (MDZ, e-rara) challenge
+clients that call themselves a browser and let a plainly named one through."""
 
 DEFAULT_HEADERS = (
     ("User-Agent", USER_AGENT),

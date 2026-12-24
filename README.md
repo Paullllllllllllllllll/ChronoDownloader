@@ -1,8 +1,8 @@
-# ChronoDownloader v1.9.0
+# ChronoDownloader v1.10.0
 
 <img src="assets/logo.svg" alt="ChronoDownloader logo" width="64" align="right">
 
-ChronoDownloader finds and downloads digitized historical sources from 17 digital
+ChronoDownloader finds and downloads digitized historical sources from 19 digital
 libraries. Given a CSV of works, it searches the libraries, has a decision model
 judge whether each catalog record describes the sought work, and downloads the
 preferred copy as a PDF or as page images. Every output folder holds a SQLite
@@ -48,14 +48,15 @@ cp chronodownloader/resources/settings.example.yaml config/settings.yaml
 export OPENROUTER_API_KEY="sk-or-..."   # PowerShell: $env:OPENROUTER_API_KEY = "..."
 ```
 
-Gallica and BNE refuse the requests client behind Cloudflare; their requests go
-through [curl_cffi][curl_cffi] with a Chrome fingerprint (`network.impersonate`).
+A provider can be sent requests through [curl_cffi][curl_cffi] with a browser's
+fingerprint (`network.impersonate`); only BNE's profile sets it.
 The decision model runs on OpenRouter and reads its key from
 `OPENROUTER_API_KEY`; without that key, `--matching fuzzy` matches on text
 alone. Europeana, DPLA, DDB and Google Books need their own keys (see
 Providers); a provider whose key is unset is skipped with a warning. The settings
 name each key's environment variable (`api_keys:`), never the key.
 
+[bnf-quotas]: https://api.bnf.fr/fr/conditions-dutilisation-et-quotas-des-api-gallica
 [curl_cffi]: https://github.com/lexiforest/curl_cffi
 
 ## Quick Start
@@ -422,7 +423,7 @@ delete and changes nothing. `drop` takes no `--settings`; it reads
 | `--json` | print one JSON summary line on stdout | | no |
 | `--settings FILE` | alternate settings file | config/settings.yaml | no |
 
-`providers` lists the 17 providers with their capabilities (IIIF, downloads or
+`providers` lists the 19 providers with their capabilities (IIIF, downloads or
 metadata only, image size cap), the environment variable of a required key and
 whether it is set, the circuit breaker (closed, or open or half-open until a time,
 with its cause) and the quota left in the current window. It reads the
@@ -537,12 +538,12 @@ api_keys:
 # Decision model that judges candidates and pages (OpenRouter Decisions API).
 judge:
   endpoint: https://openrouter.ai/api/alpha/decisions
-  model: typesafe/jev-1.14                 # text judgments: same_work and match
+  model: typesafe/jev-1.16                 # text judgments: same_work and match
   page_model: openai/gpt-6-luna-decisions  # page check of verify --pages, inspect
   retry_after_minutes: 60                  # deferral after a persistent outage
   thresholds:
     same_work_accept: 0.9   # probability at or above: accept (judge, hybrid)
-    same_work_reject: 0.1   # probability at or below: reject; between: review
+    same_work_reject: 0.05  # probability at or below: reject; between: review
     # text_* (text score total, 0 to 123.5; null: off) set on jev_eval: no
     # text score excludes different works, no same-work pair rejected or dropped
     text_accept: null       # at or above: accept (--matching fuzzy); null: review
@@ -562,7 +563,7 @@ judge:
 # --classify); its requests take judge.network's policy and slot limit, with
 # pacing and a breaker of their own.
 decisions:
-  model: typesafe/jev-1.14  # vendor/model ids go to OpenRouter, others to OpenAI
+  model: typesafe/jev-1.16  # vendor/model ids go to OpenRouter, others to OpenAI
   provider: null            # openai | openrouter; null: from the model id
   endpoint: null            # null: the provider's Decisions endpoint
   image_max_px: 768         # longer side of a page sent
@@ -593,6 +594,7 @@ coordination:
 # the value of the provider's built-in profile.
 providers:
   internet_archive:
+    enabled: true                 # false leaves it out of every search
     max_pages: 0                  # pages per work; 0 = no limit
     slots: 2                      # concurrent downloads on this machine
     min_search_timeout_s: 0       # raises the run's search timeout; 0 = none
@@ -615,20 +617,22 @@ providers:
   mdz:
     slots: 1
     network: {delay_ms: 300, jitter_ms: 150, max_attempts: 25}
-  bnf_gallica:
-    slots: 1
-    min_search_timeout_s: 180     # concurrent searches queue for the 8 s pacing
+  bnf_gallica:                    # BnF's quotas: 100 images, 15 MB a minute;
+    slots: 1                      # a search waits 6.5 s, a manifest 12.5 s
+    min_search_timeout_s: 180     # concurrent searches queue for that pacing
     network:
-      delay_ms: 8000
-      jitter_ms: 2000
-      max_attempts: 25
+      delay_ms: 1200
+      jitter_ms: 300
+      max_attempts: 8
       base_backoff_s: 3.0
       backoff_multiplier: 1.8
       max_backoff_s: 120.0
-      impersonate: chrome         # Cloudflare refuses the requests client
+      timeout_s: 60
   loc:
+    enabled: false                # loc.gov answers scripts with a bot challenge
     network: {delay_ms: 300, jitter_ms: 150, headers: {Accept: application/json}}
   bne:
+    enabled: false                # bne.es answers scripts with a bot challenge
     network:
       delay_ms: 4000
       jitter_ms: 1000
@@ -636,7 +640,7 @@ providers:
       backoff_multiplier: 1.8
       max_backoff_s: 120.0
       timeout_s: 60
-      impersonate: chrome         # Cloudflare refuses the requests client
+      impersonate: safari         # the only client it answered, not reliably
   ddb:
     network: {delay_ms: 400, jitter_ms: 200}
   polona:                         # retry_insecure_once exists; ships off
@@ -650,6 +654,7 @@ providers:
       max_attempts: 8
       headers: {Accept: application/json}
   google_books:
+    enabled: false                # its PDF links end on a captcha
     free_only: true               # skip volumes that are not free to download
     prefer: pdf                   # pdf | epub
     allow_drm: false              # allow DRM-protected files
@@ -671,8 +676,8 @@ providers:
     slots: 1
     network: {delay_ms: 300, jitter_ms: 150, max_attempts: 8}
   annas_archive:
-    # Official mirrors on 20.10.2026: .gl, .pk, .gd. Search and md5 pages sit
-    # behind a DDoS-Guard browser check (403); only the member API answers.
+    # Its mirrors announced "The end of Anna's Archive" (24.12.2026).
+    enabled: false
     base_url: https://annas-archive.gl  # '' makes the provider unavailable
     quota:
       enabled: true
@@ -702,7 +707,14 @@ providers:
       max_attempts: 8
       timeout_s: 40
       headers: {Accept: application/xml}
-  british_library: {}             # its search host no longer resolves
+  e_manuscripta:
+    slots: 1
+    network: {delay_ms: 600, jitter_ms: 200, max_attempts: 8}
+  nb_norway:
+    slots: 1
+    network: {delay_ms: 600, jitter_ms: 200, max_attempts: 8}
+  british_library:                # its API hosts no longer resolve
+    enabled: false
   hathitrust: {}                  # metadata only
 
 # Size limits of a run in GB (MB for metadata per work); 0 = no limit.
@@ -769,12 +781,13 @@ The blocks:
 - `coordination` tunes the machine-wide coordination database (see Coordination
   Across Runs).
 - `providers` holds one block per provider key (`bnf_gallica` is Gallica's key;
-  `gallica` is refused with that hint). `max_pages` caps the pages per work, and
+  `gallica` is refused with that hint). `enabled: false` leaves a provider out of
+  every search; `max_pages` caps the pages per work, and
   the smaller of it and `--max-pages` applies; `slots` caps that provider's
   concurrent downloads on the machine, else `coordination.default_slots`;
   `min_search_timeout_s` raises `--search-timeout` for that provider, unless
   the run sets 0 (Gallica's 180 s covers the queue of several runs' searches
-  behind its 8 s pacing); `network` sets the pacing, retries, timeout, TLS
+  behind its pacing); `network` sets the pacing, retries, timeout, TLS
   policy, impersonation, extra headers and circuit breaker. A key missing from a
   block keeps the provider's built-in profile, which the example shows. Google
   Books adds `free_only`,
@@ -804,13 +817,13 @@ environment otherwise: proxy variables and `.netrc` credentials are not used.
 | Key | Library | Search | Download | Key variable |
 | --- | --- | --- | --- | --- |
 | `internet_archive` | Internet Archive | advanced search | the item's PDF or EPUB; page images from the Archive's page service, the IIIF canvas as fallback | none |
-| `bnf_gallica` | BnF Gallica | SRU (Dublin Core) | IIIF | none |
+| `bnf_gallica` | BnF Gallica | BnF's search API (SRU, Dublin Core) | IIIF (v3), images up to 1,500 px | none |
 | `loc` | Library of Congress | loc.gov JSON, the Books collection first | IIIF | none |
 | `europeana` | Europeana | Search API | IIIF manifest, key added at fetch time | `EUROPEANA_API_KEY` |
 | `dpla` | Digital Public Library of America | DPLA API | IIIF where the record names a manifest, else metadata only | `DPLA_API_KEY` |
 | `ddb` | Deutsche Digitale Bibliothek | DDB API | the holding library's IIIF manifest | `DDB_API_KEY` |
 | `british_library` | British Library | SRU, BNB SPARQL as fallback | IIIF | none |
-| `mdz` | Münchener DigitalisierungsZentrum | JSON API, HTML search as fallback | IIIF (v2, else v3) | none |
+| `mdz` | Münchener DigitalisierungsZentrum | JSON API | IIIF (v2, else v3) | none |
 | `polona` | Polona (National Library of Poland) | JSON gateway | IIIF | none |
 | `bne` | Biblioteca Nacional de España | datos.bne.es SPARQL | BNE Digital PDFs in page ranges | none |
 | `google_books` | Google Books | volume search | the volume's PDF or EPUB, page images as fallback | `GOOGLE_BOOKS_API_KEY` |
@@ -819,7 +832,9 @@ environment otherwise: proxy variables and `.netrc` credentials are not used.
 | `annas_archive` | Anna's Archive | HTML search on the mirror | PDF or EPUB through the member fast-download API, else public links | `ANNAS_ARCHIVE_API_KEY` (optional) |
 | `slub` | SLUB Dresden | LOD API | IIIF by PPN | none |
 | `e_rara` | e-rara.ch | SRU (MODS) | IIIF | none |
-| `sbb_digital` | Staatsbibliothek zu Berlin | StaBiKat SRU | the METS document's PDF and page image files | none |
+| `sbb_digital` | Staatsbibliothek zu Berlin | StaBiKat SRU, digitized items only | the METS document's PDF and page image files | none |
+| `e_manuscripta` | e-manuscripta.ch, manuscripts of Swiss libraries and archives | SRU (MODS) | IIIF | none |
+| `nb_norway` | National Library of Norway | catalog API | IIIF with a PDF of the item | none |
 
 The providers searched by default are those of `defaults.providers`, in that
 order: MDZ, Gallica, e-rara, Internet Archive, Wellcome, Europeana, DDB and
@@ -837,21 +852,34 @@ its mirrors move; its member key is optional, and each fast download draws one
 unit of the daily quota (875 by default). Without a key, or when the API offers
 no file, the public links of the item's page are tried.
 
-Verified reachability from one machine on 23.-24.10.2026:
+A provider with `enabled: false` in the settings is left out of every search, with
+a warning; its adapter stays, and `providers.<key>.enabled: true` switches it on
+again. `fetch` and links still reach it. Five are off by default, each checked on
+24.12.2026:
 
-- Complete downloads: Internet Archive, MDZ, DDB (through MDZ), Polona, Wellcome,
-  SLUB (by manifest URL), e-rara, SBB, Gallica, Europeana (Gallica records through
-  Gallica's manifest) and BNE.
-- Blocked by the library: Library of Congress (`loc.gov` answers every client,
-  browser fingerprints included, with a Cloudflare challenge; `tile.loc.gov` with
-  "Restricted Resource"), British Library (`sru.bl.uk`, `api.bl.uk` and
-  `access.bl.uk` no longer resolve since the 2023 cyber attack, and no public
-  IIIF route replaced them), Google Books (about 85% of searches answer 503,
-  and PDF links end on Google's captcha page) and Anna's Archive (every mirror's
-  search and item pages sit behind a DDoS-Guard check; the fast-download API
-  refused a non-member key).
-- SLUB's catalogue source record (`fetch --provider slub --id`) answered HTTP 500;
-  the manifest URL of the same item worked.
+| Key | Why it is off |
+| --- | --- |
+| `annas_archive` | its mirrors show a notice titled "The end of Anna's Archive" |
+| `british_library` | `sru.bl.uk` and `api.bl.uk` do not resolve, and no public IIIF route has replaced them |
+| `loc` | `loc.gov` answers every client with a Cloudflare challenge |
+| `bne` | `datos.bne.es` answers most requests with a Cloudflare challenge; Europeana holds many of its items |
+| `google_books` | the search works, but PDF links end on a captcha and page images come back as placeholders |
+
+The other 14 answered a search from one machine on the same day, and the 12 that
+offer files by themselves (all but HathiTrust and most DPLA records) delivered
+pages.
+
+- Requests name the HTTP library as the client. MDZ and e-rara run a bot check that
+  challenges anything calling itself a browser and lets a plainly named client
+  through. A challenge page counts as `blocked`, never as a search without hits.
+- Gallica is read through BnF's API hosts (`openapi.bnf.fr`) within its
+  [published quotas][bnf-quotas]: 10 searches, 5 manifests, 100 images and 15 MB of
+  images a minute. The Image API serves at most 1,500 pixels a side, and the
+  manifests offer no PDF, so `--format pdf` takes the page images.
+- SBB's catalogue covers the whole library; the search asks only for records that
+  link to a digitized copy.
+- The Norwegian search covers books that anyone may read online, and every word of
+  the title and the creator must match.
 - A search with a creator that finds nothing is repeated without the creator,
   since catalogs file names in forms a works CSV rarely gives (Gallica files
   Guillaume Tirel as "Taillevent"). A request the second search would repeat
@@ -887,7 +915,7 @@ the mode:
   work, and `match`, a choice among `same_edition`, `other_edition`,
   `translation_or_adaptation`, `different_work` and `insufficient`. A
   `same_work` probability at or above `same_work_accept` (.9) accepts the
-  candidate, one at or below `same_work_reject` (.1) rejects it, and one between
+  candidate, one at or below `same_work_reject` (.05) rejects it, and one between
   sends it to review. The text score never accepts.
 - `fuzzy`: the text score alone, for use without a model key. Different works
   reach every text score that a same-work pair reaches (a translation scored
@@ -935,9 +963,10 @@ candidate yields no file, the next acceptable one is downloaded.
 
 On an evaluation set of 294 pairs of a sought work and a catalog record, labeled
 by a language model and corrected where a review found a label wrong, the default
-judge model `typesafe/jev-1.14` reached .975 accuracy and made
-193 automatic decisions at .9/.1 without an error; `openai/gpt-6-luna-decisions`
-reached .971 but made 4 automatic errors and serves only as the page model. The
+judge model `typesafe/jev-1.16` reached .975 accuracy and made
+227 automatic decisions at .9/.05 without an error; `openai/gpt-6-luna-decisions`
+reached .971 but made 4 automatic errors and serves only as the page model. At
+.9/.1, jev-1.16 rejected one other edition of the sought work. The
 default model places most other editions in the review band, so they go to
 review.
 
@@ -961,7 +990,7 @@ characters; a title without Latin letters or digits gives `t_` and eight hex
 digits of its SHA-1. File names start with the stem cut to 50 characters and the
 provider's short name (`ia`, `gallica`, `loc`, `europeana`, `dpla`, `ddb`, `bl`,
 `mdz`, `polona`, `bne`, `gb`, `hathi`, `wellcome`, `annas`, `slub`, `erara`,
-`sbb`):
+`sbb`, `emanus`, `nbno`):
 
 ```text
 objects/<stem50>_mdz_image_005.jpg        page 5; a missing page leaves a gap

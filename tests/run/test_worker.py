@@ -66,16 +66,16 @@ def test_a_stored_judgment_reads_back_only_for_its_model() -> None:
         relation="other_edition",
         relation_probabilities={"other_edition": 0.8, "same_edition": 0.2},
         confidence=0.7,
-        model="typesafe/jev-1.14-20261001",
-        requested_model="typesafe/jev-1.14",
+        model="typesafe/jev-1.16-20261216",
+        requested_model="typesafe/jev-1.16",
     )
 
     judgment = judgment_of(answer, "accept")
 
     assert judgment.decision == "accept"
-    assert answer_of(judgment, "typesafe/jev-1.14") == answer
+    assert answer_of(judgment, "typesafe/jev-1.16") == answer
     assert answer_of(judgment, "typesafe/jev-2") is None
-    assert answer_of(None, "typesafe/jev-1.14") is None
+    assert answer_of(None, "typesafe/jev-1.16") is None
 
 
 def test_the_run_network_resolves_hosts_through_the_registry(

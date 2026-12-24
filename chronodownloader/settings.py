@@ -14,7 +14,7 @@ against the option table the caller passes (the ``download`` table); a flag
 overrides it, and it overrides the code default.
 
 A provider block holds the network policy, download slots, page limit and
-extras of one of the 17 provider keys. A provider or key missing in the file
+extras of one provider key. A provider or key missing in the file
 keeps the value of the provider's built-in profile in
 :data:`PROVIDER_DEFAULTS`.
 """
@@ -93,8 +93,10 @@ PROVIDER_KEYS: tuple[str, ...] = (
     "slub",
     "e_rara",
     "sbb_digital",
+    "e_manuscripta",
+    "nb_norway",
 )
-"""The provider keys, as in v1.30.3."""
+"""The provider keys."""
 
 _GALLICA_HINT = "the Gallica key is bnf_gallica"
 
@@ -194,12 +196,15 @@ _NETWORK_KEYS = frozenset(key for key, _ in _NETWORK_FLAT_KEYS) | {
 class ProviderSettings:
     """One provider's page limit, slots, search timeout floor and network policy.
 
-    ``max_pages`` 0 sets no page limit; ``slots`` None takes
+    ``enabled`` False leaves the provider out of every search, for a library
+    that is offline or refuses the tool. ``max_pages`` 0 sets no page limit;
+    ``slots`` None takes
     ``coordination.default_slots``; ``min_search_timeout_s`` raises the
     run's search timeout for this provider (0 adds nothing), for a provider
     whose pacing makes concurrent searches wait long.
     """
 
+    enabled: bool = True
     max_pages: int = 0
     slots: int | None = None
     min_search_timeout_s: float = 0.0
@@ -242,7 +247,7 @@ class AnnasArchiveSettings(ProviderSettings):
 
 
 _PROVIDER_COMMON_KEYS = frozenset(
-    {"max_pages", "slots", "min_search_timeout_s", "network"}
+    {"enabled", "max_pages", "slots", "min_search_timeout_s", "network"}
 )
 _GOOGLE_BOOKS_KEYS = frozenset({"free_only", "prefer", "allow_drm", "max_files"})
 _ANNAS_KEYS = frozenset({"base_url", "quota"})
@@ -262,21 +267,22 @@ PROVIDER_DEFAULTS: Mapping[str, ProviderSettings] = MappingProxyType(
             slots=1,
             min_search_timeout_s=180.0,
             network=NetworkSettings(
-                delay_ms=8000,
-                jitter_ms=2000,
-                max_attempts=25,
+                delay_ms=1200,
+                jitter_ms=300,
+                max_attempts=8,
                 base_backoff_s=3.0,
                 backoff_multiplier=1.8,
                 max_backoff_s=120.0,
-                impersonate="chrome",
+                timeout_s=60.0,
             ),
         ),
         "loc": ProviderSettings(
+            enabled=False,
             network=NetworkSettings(
                 delay_ms=300,
                 jitter_ms=150,
                 headers=_headers(Accept="application/json"),
-            )
+            ),
         ),
         "europeana": ProviderSettings(
             network=NetworkSettings(delay_ms=400, jitter_ms=200, max_attempts=8)
@@ -290,7 +296,7 @@ PROVIDER_DEFAULTS: Mapping[str, ProviderSettings] = MappingProxyType(
             )
         ),
         "ddb": ProviderSettings(network=NetworkSettings(delay_ms=400, jitter_ms=200)),
-        "british_library": ProviderSettings(),
+        "british_library": ProviderSettings(enabled=False),
         "mdz": ProviderSettings(
             slots=1,
             network=NetworkSettings(delay_ms=300, jitter_ms=150, max_attempts=25),
@@ -299,6 +305,7 @@ PROVIDER_DEFAULTS: Mapping[str, ProviderSettings] = MappingProxyType(
             network=NetworkSettings(delay_ms=600, jitter_ms=200, max_attempts=8)
         ),
         "bne": ProviderSettings(
+            enabled=False,
             network=NetworkSettings(
                 delay_ms=4000,
                 jitter_ms=1000,
@@ -306,10 +313,11 @@ PROVIDER_DEFAULTS: Mapping[str, ProviderSettings] = MappingProxyType(
                 backoff_multiplier=1.8,
                 max_backoff_s=120.0,
                 timeout_s=60.0,
-                impersonate="chrome",
-            )
+                impersonate="safari",
+            ),
         ),
         "google_books": GoogleBooksSettings(
+            enabled=False,
             max_pages=50,
             slots=1,
             network=NetworkSettings(
@@ -330,6 +338,7 @@ PROVIDER_DEFAULTS: Mapping[str, ProviderSettings] = MappingProxyType(
             network=NetworkSettings(delay_ms=300, jitter_ms=150, max_attempts=8),
         ),
         "annas_archive": AnnasArchiveSettings(
+            enabled=False,
             slots=1,
             network=NetworkSettings(
                 delay_ms=800,
@@ -359,6 +368,14 @@ PROVIDER_DEFAULTS: Mapping[str, ProviderSettings] = MappingProxyType(
                 headers=_headers(Accept="application/xml"),
             ),
         ),
+        "e_manuscripta": ProviderSettings(
+            slots=1,
+            network=NetworkSettings(delay_ms=600, jitter_ms=200, max_attempts=8),
+        ),
+        "nb_norway": ProviderSettings(
+            slots=1,
+            network=NetworkSettings(delay_ms=600, jitter_ms=200, max_attempts=8),
+        ),
     }
 )
 """The built-in profile of each provider: the code values of its block.
@@ -386,7 +403,7 @@ class JudgeThresholds:
     """
 
     same_work_accept: float = 0.9
-    same_work_reject: float = 0.1
+    same_work_reject: float = 0.05
     text_accept: float | None = None
     text_reject: float | None = 30.0
     text_prefilter: float | None = 30.0
@@ -433,7 +450,7 @@ class Judge:
     """
 
     endpoint: str = "https://openrouter.ai/api/alpha/decisions"
-    model: str = "typesafe/jev-1.14"
+    model: str = "typesafe/jev-1.16"
     page_model: str = "openai/gpt-6-luna-decisions"
     retry_after_minutes: float = 60.0
     thresholds: JudgeThresholds = field(default_factory=JudgeThresholds)
@@ -451,7 +468,7 @@ class Decisions:
     the page-type ``profile``; ``timeout_s`` bounds each request.
     """
 
-    model: str = "typesafe/jev-1.14"
+    model: str = "typesafe/jev-1.16"
     provider: str | None = None
     endpoint: str | None = None
     image_max_px: int = 768
@@ -556,7 +573,7 @@ def _no_defaults() -> Mapping[str, Any]:
 class Settings:
     """Machine values and the optional run defaults.
 
-    ``providers`` holds a block for each of the 17 provider keys;
+    ``providers`` holds a block for each provider key;
     ``defaults`` holds the converted run defaults by option name.
     """
 
@@ -904,6 +921,7 @@ def _provider(
         slots = reader.positive(section, "slots", 1, prefix)
     value = replace(
         base,
+        enabled=reader.flag(section, "enabled", base.enabled, prefix),
         max_pages=reader.integer(section, "max_pages", base.max_pages, prefix),
         slots=slots,
         min_search_timeout_s=reader.number(

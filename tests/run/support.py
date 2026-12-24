@@ -315,8 +315,8 @@ class StubJudge:
             same_work=value,
             relation=relation,
             relation_probabilities={relation: 0.95},
-            model="typesafe/jev-1.14-20261001",
-            requested_model="typesafe/jev-1.14",
+            model="typesafe/jev-1.16-20261216",
+            requested_model="typesafe/jev-1.16",
         )
 
 

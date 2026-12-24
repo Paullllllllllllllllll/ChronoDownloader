@@ -35,6 +35,10 @@ edition statement. Under `images` (28 pairs) the state is the `rich` sought work
 followed by up to 15 page images of the candidate, without the catalog record.
 Models: `jev` is `typesafe/jev-1.14`, `luna` is `openai/gpt-6-luna-decisions`.
 
+`answers.production.jev`, added on 24.12.2026, holds the answers of the shipped
+model `typesafe/jev-1.16` to the request the tool sends (`work_request`: query
+title, creator and year against the candidate's record without raw fields).
+
 `pages.jsonl` holds one record per labeled corpus page (150): `page_id`
 (`{stem}__{page_index:03d}`), `entry_id`, `stem`, `file`, `page_index`,
 `sought_work`, `label` (`page_type` and four booleans), `corrected` (with
@@ -73,7 +77,8 @@ the half-title of `16377`) keep their labels.
 ## Reference figures
 
 Same-work accuracy at .5, false accepts (FA), misses, and automatic decisions
-at .1/.9 with their errors, over the 280 decided pairs (26 under `images`).
+at .1/.9 (`production`: at the shipped .05/.9), with their errors, over the 280 decided
+pairs (26 under `images`).
 Without corrections the figures equal those of `docs/jev_eval/score.py`.
 
 | Condition | Model | Accuracy | FA | Miss | Auto, wrong | Corrected: accuracy | FA | Miss | Auto, wrong |
@@ -82,6 +87,7 @@ Without corrections the figures equal those of `docs/jev_eval/score.py`.
 | minimal | luna | .97 | 8 | 0 | 265, 4 | .97 | 7 | 0 | 265, 3 |
 | rich | jev | .98 | 4 | 2 | 197, 1 | .98 | 3 | 2 | 197, 0 |
 | rich | luna | .98 | 3 | 2 | 269, 4 | .99 | 2 | 2 | 269, 3 |
+| production | jev 1.16 | | | | | .98 | 6 | 1 | 227, 0 |
 | images | jev | 1.00 | 0 | 0 | 8, 0 | 1.00 | 0 | 0 | 8, 0 |
 | images | luna | .92 | 0 | 2 | 21, 1 | .92 | 0 | 2 | 21, 1 |
 

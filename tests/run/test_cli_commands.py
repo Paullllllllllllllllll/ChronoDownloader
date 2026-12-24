@@ -19,7 +19,7 @@ from chronodownloader import __main__ as entry
 from chronodownloader import run as core
 from chronodownloader.coord import Coordinator, Holder
 from chronodownloader.output.store import read_files, read_work_status
-from chronodownloader.settings import Settings
+from chronodownloader.settings import PROVIDER_KEYS, Settings
 from tests.run.support import (
     FakeProvider,
     StubJudge,
@@ -175,6 +175,6 @@ def test_providers_counts_open_breakers(
     code, payload, err = main(capsys, "providers", "--settings", settings_path)
 
     assert code == 0
-    assert (payload["items_total"], payload["breakers_open"]) == (17, 1)
+    assert (payload["items_total"], payload["breakers_open"]) == (len(PROVIDER_KEYS), 1)
     polona = next(line for line in err.splitlines() if line.startswith("polona"))
     assert "open until" in polona

@@ -1,4 +1,4 @@
-"""The providers command: list the 17 providers and their state.
+"""The providers command: list the providers and their state.
 
 One row per provider, in the settings order, goes to stdout, or to stderr
 with ``--json``: IIIF, downloads or metadata only, image size cap, the API

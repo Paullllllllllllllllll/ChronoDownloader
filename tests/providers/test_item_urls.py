@@ -56,6 +56,16 @@ RESOLVED: list[tuple[str, str, str]] = [
     ),
     ("https://www.e-rara.ch/zut/content/titleinfo/29924315", "e_rara", "29924315"),
     ("https://www.e-rara.ch/i3f/v20/29924315/manifest", "e_rara", "29924315"),
+    (
+        "https://www.e-manuscripta.ch/zuz/content/titleinfo/644433",
+        "e_manuscripta",
+        "644433",
+    ),
+    (
+        "https://www.nb.no/items/URN:NBN:no-nb_digibok_2014010924027?page=3",
+        "nb_norway",
+        "URN:NBN:no-nb_digibok_2014010924027",
+    ),
     ("https://digital.slub-dresden.de/id313701709", "slub", "313701709"),
     (
         "https://iiif.slub-dresden.de/iiif/2/313701709/manifest.json",
@@ -154,7 +164,8 @@ MANIFESTS: list[tuple[str, str, str]] = [
     (
         "bnf_gallica",
         "bpt6k1511262r",
-        "https://gallica.bnf.fr/iiif/ark:/12148/bpt6k1511262r/manifest.json",
+        "https://openapi.bnf.fr/presentation/iiif/gallica/1.0.0/presentation/v3/"
+        "ark:/12148/bpt6k1511262r/manifest.json",
     ),
     (
         "internet_archive",
@@ -162,6 +173,11 @@ MANIFESTS: list[tuple[str, str, str]] = [
         "https://iiif.archive.org/iiif/b30510168/manifest.json",
     ),
     ("e_rara", "29924315", "https://www.e-rara.ch/i3f/v20/29924315/manifest"),
+    (
+        "nb_norway",
+        "URN:NBN:no-nb_digibok_1",
+        "https://api.nb.no/catalog/v1/iiif/URN:NBN:no-nb_digibok_1/manifest",
+    ),
     (
         "slub",
         "313701709",
@@ -218,7 +234,7 @@ def test_a_url_of_another_library_is_not_read(registry: Registry) -> None:
 
 
 @pytest.mark.parametrize(("provider", "item", "manifest"), MANIFESTS)
-def test_the_item_manifest_follows_the_v1_30_3_template(
+def test_the_item_manifest_follows_its_template(
     registry: Registry, provider: str, item: str, manifest: str
 ) -> None:
     assert item_manifest_url(registry.get(provider), item) == manifest

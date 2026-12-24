@@ -401,6 +401,27 @@ def _check_decision_keys(decision: DownloadDecisions, settings: Settings) -> Non
         raise PlanError(str(exc)) from exc
 
 
+def _enabled(
+    matching: MatchingSpec, settings: Settings
+) -> tuple[MatchingSpec, tuple[str, ...]]:
+    """Return *matching* without the disabled providers, and a warning on them.
+
+    Raises:
+        PlanError: Every provider of the run is disabled.
+    """
+    off = [key for key in matching.providers if not settings.providers[key].enabled]
+    if not off:
+        return matching, ()
+    left = tuple(key for key in matching.providers if key not in off)
+    names = ", ".join(off)
+    hint = "set providers.<key>.enabled: true in the settings to search them"
+    if not left:
+        raise PlanError(f"every provider of the run is disabled ({names}); {hint}")
+    return replace(matching, providers=left), (
+        f"disabled providers left out: {names}; {hint}",
+    )
+
+
 def _plan_download(
     spec: DownloadSpec, settings: Settings, sources: Mapping[str, Source], now: float
 ) -> RunPlan:
@@ -560,10 +581,15 @@ def plan(
     """
     sources = sources or {}
     moment = datetime.now().timestamp() if now is None else now
-    if isinstance(spec, DownloadSpec):
-        return _plan_download(spec, settings, sources, moment)
-    if isinstance(spec, SearchSpec):
-        return _plan_search(spec, settings, sources, moment)
+    if isinstance(spec, DownloadSpec | SearchSpec):
+        matching, notes = _enabled(spec.matching, settings)
+        chosen = replace(spec, matching=matching)
+        planned = (
+            _plan_download(chosen, settings, sources, moment)
+            if isinstance(chosen, DownloadSpec)
+            else _plan_search(chosen, settings, sources, moment)
+        )
+        return replace(planned, warnings=(*notes, *planned.warnings))
     if isinstance(spec, FetchSpec):
         return _plan_fetch(spec, settings, sources)
     if isinstance(spec, InspectSpec):

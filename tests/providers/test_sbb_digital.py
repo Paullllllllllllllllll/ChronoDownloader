@@ -359,7 +359,7 @@ def test_a_timeout_is_transient_and_stops_the_variants(coord: Coordinator) -> No
         )
     assert excinfo.value.cause == "transient"
     queries = {call["params"]["query"] for call in session.calls}
-    assert queries == {"pica.xtit=koch-buch and pica.xper=anon"}
+    assert queries == {"pica.xtit=koch-buch and pica.xper=anon and pica.xurl=resolver*"}
     assert len(session.calls) == 2
 
 
@@ -416,7 +416,9 @@ def test_every_variant_rejected_is_reported(
 def test_candidate_queries_use_the_k10plus_word_indexes(
     title: str, creator: str | None, year: int | None, expected: list[str]
 ) -> None:
-    assert candidate_queries(title, creator, year) == expected
+    assert candidate_queries(title, creator, year) == [
+        f"{query} and pica.xurl=resolver*" for query in expected
+    ]
 
 
 # Recorded responses

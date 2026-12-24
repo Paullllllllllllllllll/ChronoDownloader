@@ -128,7 +128,7 @@ def _json_reply(payload: Any, status: int = 200) -> Callable[[], requests.Respon
     )
 
 
-def _work_payload(model: str = "typesafe/jev-1.14-20261014") -> dict[str, Any]:
+def _work_payload(model: str = "typesafe/jev-1.16-20261216") -> dict[str, Any]:
     return {
         "id": "dec-1",
         "model": model,
@@ -281,7 +281,7 @@ class TestWorkRequest:
         assert (call["method"], call["url"]) == ("POST", ENDPOINT)
         assert call["headers"]["Authorization"] == f"Bearer {KEY}"
         assert call["json"] == {
-            "model": "typesafe/jev-1.14",
+            "model": "typesafe/jev-1.16",
             "state": {
                 "sought_work": {
                     "title": work["short_title"],
@@ -336,7 +336,7 @@ class TestWorkRequest:
                     assert dict(got.relation_probabilities) == match["probabilities"]
                     assert got.confidence == match["confidence"]
                     assert got.model == recorded["model"]
-                    assert got.requested_model == "typesafe/jev-1.14"
+                    assert got.requested_model == "typesafe/jev-1.16"
                     checked += 1
         assert checked == 294 * 4
 

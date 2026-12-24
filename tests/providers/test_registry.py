@@ -1,4 +1,4 @@
-"""The provider registry: the 17 keys, lazy construction, the hosts' keys."""
+"""The provider registry: the keys, lazy construction, the hosts' keys."""
 
 from __future__ import annotations
 
@@ -20,10 +20,9 @@ from chronodownloader.settings import PROVIDER_KEYS, Settings
 from .fakes import FakeIIIFProvider
 
 
-def test_the_registry_knows_the_seventeen_settings_keys() -> None:
+def test_the_registry_knows_every_settings_key() -> None:
     registry = Registry(Settings())
     assert registry.keys == PROVIDER_KEYS
-    assert len(registry.keys) == 17
     assert "bnf_gallica" in registry.keys
     assert set(PROVIDER_MODULES) == set(PROVIDER_KEYS)
     assert PROVIDER_MODULES["mdz"] == "chronodownloader.providers.mdz"

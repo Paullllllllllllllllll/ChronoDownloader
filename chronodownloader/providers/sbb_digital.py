@@ -104,6 +104,7 @@ _STOPWORDS = frozenset(
 """Words of three letters or more left out of the title clause; shorter words
 are dropped anyway."""
 _MAX_TITLE_WORDS = 6
+_DIGITIZED = "pica.xurl=resolver*"
 
 
 def _words(text: str) -> list[str]:
@@ -126,7 +127,9 @@ def candidate_queries(
     with no records or a diagnostic. The variants are every title word with
     the creator's last name, every title word alone, and the two longest
     title words with the year, which still finds a record whose title is
-    spelled differently from the input.
+    spelled differently from the input. Each asks for a link of the library's
+    resolver, which the records of digitized items carry: StaBiKat is the
+    catalogue of the whole library.
     """
     words = _words(title)[:_MAX_TITLE_WORDS]
     if not words:
@@ -141,7 +144,7 @@ def candidate_queries(
         longest = sorted(words, key=len, reverse=True)[:2]
         loose = " and ".join(f"pica.xtit={word}" for word in longest)
         queries.append(f"{loose} and pica.xjah={year}")
-    return queries
+    return [f"{query} and {_DIGITIZED}" for query in queries]
 
 
 def _own_ppn(mods: ET.Element) -> str | None:

@@ -111,7 +111,6 @@ def test_packaged_example_loads_and_matches_code_values() -> None:
 def test_example_names_every_provider_key() -> None:
     loaded = load(EXAMPLE_SETTINGS_PATH, DOWNLOAD_TABLE)
     assert tuple(loaded.providers) == PROVIDER_KEYS
-    assert len(PROVIDER_KEYS) == 17
     text = EXAMPLE_SETTINGS_PATH.read_text(encoding="utf-8")
     for key in PROVIDER_KEYS:
         assert f"\n  {key}:" in text
@@ -240,7 +239,7 @@ def test_code_profile_values_fill_unset_network_keys() -> None:
         backoff_multiplier=1.8,
         max_backoff_s=120.0,
         timeout_s=60.0,
-        impersonate="chrome",
+        impersonate="safari",
     )
     assert NetworkSettings().max_attempts == 5
 
@@ -436,3 +435,20 @@ def test_an_absolute_state_dir_is_kept(settings_paths: Path) -> None:
 def test_a_relative_state_dir_given_in_code_is_refused() -> None:
     with pytest.raises(SettingsError, match="state_dir"):
         Settings(state_dir=Path("state")).state_directory()
+
+
+def test_a_provider_is_switched_off_and_on(settings_paths: Path) -> None:
+    value = _load_text(
+        settings_paths,
+        "providers:\n  mdz: {enabled: false}\n  loc: {enabled: true}\n",
+    )
+    assert not value.providers["mdz"].enabled
+    assert value.providers["loc"].enabled
+    off = {key for key, block in Settings().providers.items() if not block.enabled}
+    assert off == {
+        "annas_archive",
+        "bne",
+        "british_library",
+        "google_books",
+        "loc",
+    }

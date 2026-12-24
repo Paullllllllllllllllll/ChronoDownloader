@@ -1,9 +1,8 @@
-"""The MDZ adapter: JSON and HTML search, v2/v3 manifests, page sampling.
+"""The MDZ adapter: JSON search, v2/v3 manifests, page sampling.
 
 Ported from the v1.30.3 tests ``TestMdzProvider``
-(tests/integration/test_providers.py), ``TestMdzHtmlFallback`` and
-``TestQueryEchoSuppression`` (tests/unit/test_provider_parsing.py) and
-``TestDatesReachTheSearchResult`` (tests/unit/test_provider_metadata.py).
+(tests/integration/test_providers.py) and ``TestDatesReachTheSearchResult``
+(tests/unit/test_provider_metadata.py).
 """
 
 from __future__ import annotations
@@ -19,11 +18,11 @@ from chronodownloader.iiif import extract_canvases
 from chronodownloader.net import Cause, Network, RequestFailed
 from chronodownloader.providers.base import (
     DownloadRequest,
+    InvalidResponse,
     ItemNotFound,
     SearchQuery,
 )
 from chronodownloader.providers.mdz import (
-    HTML_SEARCH_URL,
     MANIFEST_V2_URL,
     MANIFEST_V3_URL,
     SEARCH_URL,
@@ -47,7 +46,6 @@ from .routing import (
 )
 
 SEARCH = local_path(SEARCH_URL)
-HTML_SEARCH = local_path(HTML_SEARCH_URL)
 OBJECT_ID = "bsb00027043"
 MANIFEST_V2 = local_path(MANIFEST_V2_URL.format(object_id=OBJECT_ID))
 MANIFEST_V3 = local_path(MANIFEST_V3_URL.format(object_id=OBJECT_ID))
@@ -64,14 +62,11 @@ def _search(
     network: Network,
     api: Any,
     *,
-    html: str | None = None,
     title: str = "Kochbuch",
     creator: str | None = None,
     limit: int = 5,
 ) -> list[Any]:
     server.script(SEARCH, json_reply(api))
-    if html is not None:
-        server.script(HTML_SEARCH, body_reply(html.encode(), "text/html"))
     return Mdz().search(
         SearchQuery(title, creator=creator), network=network, limit=limit
     )
@@ -104,6 +99,26 @@ def test_a_failed_search_raises_instead_of_returning_nothing(
     with pytest.raises(RequestFailed) as excinfo:
         Mdz().search(SearchQuery("kochen"), network=network, limit=3)
     assert excinfo.value.cause is Cause.TRANSIENT
+
+
+def test_a_bot_check_is_blocked_not_empty(
+    server: ScriptedServer, network: Network
+) -> None:
+    """Anubis answers 200 with a page that a parser reads as no hits."""
+    page = b"<html><head><title>Making sure you&#39;re not a bot!</title></head></html>"
+    server.script(SEARCH, body_reply(page, "text/html; charset=utf-8"))
+    with pytest.raises(RequestFailed) as excinfo:
+        Mdz().search(SearchQuery("kochen"), network=network, limit=3)
+    assert excinfo.value.cause is Cause.BLOCKED
+
+
+@pytest.mark.parametrize("body", [b"<html>Wartung</html>", b'{"error": "x"}'])
+def test_an_answer_without_docs_is_invalid(
+    server: ScriptedServer, network: Network, body: bytes
+) -> None:
+    server.script(SEARCH, body_reply(body, "application/json"))
+    with pytest.raises(InvalidResponse):
+        Mdz().search(SearchQuery("kochen"), network=network, limit=3)
 
 
 def test_search_handles_list_title(server: ScriptedServer, network: Network) -> None:
@@ -168,35 +183,6 @@ def test_highlight_tags_are_stripped_from_creators_and_titles(
 
 def test_clean_text_strips_tags_before_decoding_entities() -> None:
     assert clean_text("a &lt;b&gt; <em>c</em>") == "a <b> c"
-
-
-def test_unprefixed_view_href_is_matched(
-    server: ScriptedServer, network: Network
-) -> None:
-    """The HTML fallback skipped every unprefixed /view/ link."""
-    html = (
-        "<html><body>"
-        '<a href="/view/bsb10123456">Ein Koch-Buch</a>'
-        '<a href="/en/view/bsb10999999">A Cookbook</a>'
-        "</body></html>"
-    )
-    results = _search(server, network, {"docs": []}, html=html, title="Koch-Buch")
-    ids = [r.source_id for r in results]
-    assert "bsb10123456" in ids
-    assert "bsb10999999" in ids
-    assert query_of(server, HTML_SEARCH) == {"search": ["Koch-Buch"]}
-
-
-def test_mdz_html_fallback_carries_no_creator(
-    server: ScriptedServer, network: Network
-) -> None:
-    """A record never inherits the query's creator."""
-    html = '<html><body><a href="/view/bsb10123456">Ein Koch-Buch</a></body></html>'
-    results = _search(
-        server, network, {"docs": []}, html=html, title="Koch-Buch", creator="Rumpolt"
-    )
-    assert results
-    assert all(not r.creators for r in results)
 
 
 def test_the_recorded_search_parses(server: ScriptedServer, network: Network) -> None:

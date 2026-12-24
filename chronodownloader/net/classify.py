@@ -76,7 +76,14 @@ TRANSIENT_STATUSES = frozenset({429})
 """Besides every 5xx status."""
 RETRY_AFTER_STATUSES = frozenset({429, 503})
 
-_CHALLENGE_TITLES = ("captcha", "just a moment", "attention required")
+_CHALLENGE_TITLES = (
+    "captcha",
+    "just a moment",
+    "attention required",
+    "not a bot",
+    "verifying your browser",
+    "human verification",
+)
 _TITLE = re.compile(rb"<title[^>]*>(.*?)</title", re.IGNORECASE | re.DOTALL)
 CHALLENGE_WINDOW = 4096
 """Leading bytes of an HTML body searched for a challenge page's title."""
@@ -182,8 +189,9 @@ def is_challenge(headers: Mapping[str, str], head: bytes) -> bool:
     """Report whether a response is a captcha or bot challenge.
 
     A Cloudflare ``cf-mitigated: challenge`` header decides; otherwise an
-    HTML body whose ``<title>`` within its first bytes names a captcha or a
-    Cloudflare interstitial ("Just a moment", "Attention Required").
+    HTML body whose ``<title>`` within its first bytes names a captcha or an
+    interstitial of Cloudflare ("Just a moment", "Attention Required"),
+    Anubis ("Making sure you're not a bot!") or a similar check.
     """
     if headers.get("cf-mitigated", "").strip().lower() == "challenge":
         return True

@@ -25,7 +25,7 @@ __all__ = ["SUBCOMMANDS", "Parser", "UsageError", "build_parser"]
 PROG = "chronodownloader"
 
 DESCRIPTION = (
-    "Discover and download digitized historical sources from 17 digital "
+    "Discover and download digitized historical sources from 19 digital "
     "libraries: search the providers, judge the candidates and download the "
     "preferred copy into an output root with a SQLite store."
 )
@@ -431,7 +431,7 @@ def add_providers_command(commands: Commands) -> argparse.ArgumentParser:
         PROVIDERS_OPTIONS,
         help="list the providers with their capabilities and state",
         description=(
-            "List the 17 provider keys with their capabilities, key status, "
+            "List the 19 provider keys with their capabilities, key status, "
             "circuit-breaker state and quota."
         ),
         epilog=PROVIDERS_EPILOG,

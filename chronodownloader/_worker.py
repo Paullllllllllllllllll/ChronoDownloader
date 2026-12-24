@@ -88,6 +88,7 @@ from chronodownloader.providers.base import (
     UnsupportedCapability,
     item_id_from_url,
     item_manifest_url,
+    manifest_canvases,
     manifest_url,
 )
 from chronodownloader.providers.iiif_download import download_manifest, fetch_json
@@ -504,7 +505,7 @@ def link_record(services: Services, url: str) -> SearchRecord | str:
     meta = extract_manifest_metadata(manifest)
     date = _first(meta.metadata, _LINK_DATE_KEYS)
     creator = _first(meta.metadata, _LINK_CREATOR_KEYS)
-    title = meta.label or _first(meta.metadata, _LINK_TITLE_KEYS) or ""
+    title = _first(meta.metadata, _LINK_TITLE_KEYS) or meta.label or ""
     raw: dict[str, Any] = {"label": meta.label}
     raw.update(meta.metadata)
     raw["attribution"] = meta.attribution
@@ -723,6 +724,7 @@ def download_item(
                     request=request(slot),
                     manifest_url=direct,
                     image_max_px=adapter.capabilities.image_max_px,
+                    canvases=manifest_canvases(adapter, manifest),
                 )
             else:
                 result = adapter.download(

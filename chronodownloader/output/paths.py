@@ -117,6 +117,8 @@ PROVIDER_SLUGS = MappingProxyType(
         "slub": "slub",
         "e_rara": "erara",
         "sbb_digital": "sbb",
+        "e_manuscripta": "emanus",
+        "nb_norway": "nbno",
     }
 )
 """The short provider name in file names, per provider key."""

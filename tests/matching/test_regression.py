@@ -1,18 +1,16 @@
 """Regression gate: the matching policy on the jev_eval fixture in all modes.
 
-A stub judge answers from the recorded answers of Jev (``rich`` and, for
-comparison, ``minimal``); the run loop's order is replayed per work: text
-score, :func:`to_judge`, the judge's answers, :func:`decide_work`. The
-policy runs with the shipped threshold defaults.
+A stub judge answers from the recorded answers of the shipped model, Jev 1.16,
+to the production request (condition ``production``); the run loop's order is
+replayed per work: text score, :func:`to_judge`, the judge's answers,
+:func:`decide_work`. The policy runs with the shipped threshold defaults.
 
 Pair figures are over the 280 decided pairs (label not ``insufficient``),
 as in the fixture README: accuracy is the share of pairs whose same-work
 call is right (judge: ``same_work >= .5``; a prefiltered pair counts as a
 no; fuzzy: accepted counts as a yes); automatic decisions are accepts and
 rejects, an error is an accept of a different work or a reject of the same
-work. The README's corrected figures: ``rich`` .98 (275 right), 197
-automatic decisions, 0 errors; ``minimal`` .97 (272 right), 219, 0. The
-fuzzy figures are those measured when the thresholds were set (phase 5).
+work. The fuzzy figures are those measured when the thresholds were set.
 """
 
 from __future__ import annotations
@@ -21,8 +19,6 @@ from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
-
-import pytest
 
 from chronodownloader.matching.answers import WorkAnswer
 from chronodownloader.matching.policy import (
@@ -124,20 +120,14 @@ def test_fixture_shape() -> None:
     assert len({p["entry_id"] for p in rows}) == 30
 
 
-@pytest.mark.parametrize(
-    ("condition", "right", "automatic", "accepted"),
-    [("rich", 275, 197, 10), ("minimal", 272, 219, 13)],
-)
-def test_judge_mode_keeps_the_measured_figures(
-    condition: str, right: int, automatic: int, accepted: int
-) -> None:
-    figures, judge = _run("judge", condition)
+def test_judge_mode_keeps_the_measured_figures() -> None:
+    figures, judge = _run("judge", "production")
     assert judge is not None
     assert len(judge.asked) == 294
-    assert figures.right >= right
-    assert figures.automatic >= automatic
+    assert figures.right >= 273
+    assert figures.automatic >= 227
     assert figures.errors == 0
-    assert figures.outcomes["accepted"] >= accepted
+    assert figures.outcomes["accepted"] >= 15
     assert figures.wrong_choices == 0
 
 
@@ -187,18 +177,12 @@ def test_recorded_translations_follow_the_edition_policy() -> None:
     assert found == 2
 
 
-@pytest.mark.parametrize(
-    ("condition", "right", "automatic"),
-    [("rich", 275, 197), ("minimal", 272, 219)],
-)
-def test_hybrid_mode_loses_no_same_work_pair(
-    condition: str, right: int, automatic: int
-) -> None:
-    figures, judge = _run("hybrid", condition)
+def test_hybrid_mode_loses_no_same_work_pair() -> None:
+    figures, judge = _run("hybrid", "production")
     assert judge is not None
     assert figures.lost == 0
     assert len(judge.asked) < 294
-    assert figures.right >= right
-    assert figures.automatic >= automatic
+    assert figures.right >= 273
+    assert figures.automatic >= 227
     assert figures.errors == 0
     assert figures.wrong_choices == 0

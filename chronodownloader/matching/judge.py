@@ -247,6 +247,8 @@ LIBRARY_NAMES: Final[Mapping[str, str]] = MappingProxyType(
         "google_books": "Google Books",
         "hathitrust": "HathiTrust",
         "annas_archive": "Anna's Archive",
+        "e_manuscripta": "e-manuscripta",
+        "nb_norway": "National Library of Norway",
     }
 )
 """The library named in the catalog record; the first ten as in the jev_eval

@@ -384,7 +384,7 @@ def test_the_latest_row_shows_the_answer_a_reuse_took(
     assert _gate(result).count("reused") == 1
     assert len(scene.session.gate_calls()) == 2
     (row,) = read_gate_checks(out)
-    assert row["model"] == "typesafe/jev-1.14"
+    assert row["model"] == "typesafe/jev-1.16"
     first, _second, third = _checks(out)
     assert third.reused_from == first.check_id
 

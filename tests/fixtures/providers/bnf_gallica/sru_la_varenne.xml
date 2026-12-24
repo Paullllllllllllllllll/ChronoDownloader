@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<srw:searchRetrieveResponse xmlns:ns6="http://gallica.bnf.fr/namespaces/gallica/" xmlns:diag="http://www.loc.gov/zing/srw/diagnostic/" xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:srw="http://www.loc.gov/zing/srw/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <srw:version>1.2</srw:version>
+    <srw:echoedSearchRetrieveRequest>
+        <srw:query>dc.title all "cuisinier françois" and dc.creator all "La Varenne"</srw:query>
+        <srw:version>1.2</srw:version>
+    </srw:echoedSearchRetrieveRequest>
+    <srw:numberOfRecords>8</srw:numberOfRecords>
+    <srw:extraResponseData>
+        <numberOfRecordsDecollapser>10</numberOfRecordsDecollapser>
+    </srw:extraResponseData>
+    <srw:records>
+        <srw:record>
+            <srw:recordSchema>http://www.openarchives.org/OAI/2.0/OAIdc.xsd</srw:recordSchema>
+            <srw:recordPacking>xml</srw:recordPacking>
+            <srw:recordData>
+                <oai_dc:dc>
+                    <dc:creator>La Varenne (1618-1678). Auteur du texte / Autrice du texte</dc:creator>
+                    <dc:date>1700</dc:date>
+                    <dc:description>[Le Cuisinier françois... par le sieur de La Varenne,... (français)]</dc:description>
+                    <dc:description>Avec mode texte</dc:description>
+                    <dc:format>In-12, pièces limin., 408 p.</dc:format>
+                    <dc:format>Nombre total de vues : 424</dc:format>
+                    <dc:identifier>https://gallica.bnf.fr/ark:/12148/bpt6k87097579</dc:identifier>
+                    <dc:identifier>NUMM-8709757</dc:identifier>
+                    <dc:language>fre</dc:language>
+                    <dc:publisher>J.-B. Besongne (Rouen)</dc:publisher>
+                    <dc:relation>Notice d’oeuvre : http://catalogue.bnf.fr/ark:/12148/cb288148484</dc:relation>
+                    <dc:relation>Notice du catalogue : http://catalogue.bnf.fr/ark:/12148/cb30754442m</dc:relation>
+                    <dc:rights>domaine public</dc:rights>
+                    <dc:rights>public domain</dc:rights>
+                    <dc:source>Bibliothèque nationale de France, département Réserve des livres rares, RES-V-3042</dc:source>
+                    <dc:title>Le Cuisinier françois... par le sieur de La Varenne,...</dc:title>
+                    <dc:type>text</dc:type>
+                    <dc:type>monographie imprimée</dc:type>
+                    <dc:type>printed monograph</dc:type>
+                </oai_dc:dc>
+            </srw:recordData>
+            <srw:recordIdentifier>ark</srw:recordIdentifier>
+            <srw:recordPosition>0</srw:recordPosition>
+            <srw:extraRecordData>
+                <epubFile></epubFile>
+                <firstIndexationDate>2023/11/22</firstIndexationDate>
+                <highres>https://gallica.bnf.fr/ark:/12148/bpt6k87097579.highres</highres>
+                <infoSupModifiable></infoSupModifiable>
+                <link>https://gallica.bnf.fr/ark:/12148/bpt6k87097579</link>
+                <lowres>https://gallica.bnf.fr/ark:/12148/bpt6k87097579.lowres</lowres>
+                <medres>https://gallica.bnf.fr/ark:/12148/bpt6k87097579.medres</medres>
+                <nqamoyen>51.0</nqamoyen>
+                <provenance>Gallica</provenance>
+                <thumbnail>https://gallica.bnf.fr/ark:/12148/bpt6k87097579.thumbnail</thumbnail>
+                <typedoc>monographies</typedoc>
+                <uri>bpt6k87097579</uri>
+            </srw:extraRecordData>
+        </srw:record>
+        <srw:record>
+            <srw:recordSchema>http://www.openarchives.org/OAI/2.0/OAIdc.xsd</srw:recordSchema>
+            <srw:recordPacking>xml</srw:recordPacking>
+            <srw:recordData>
+                <oai_dc:dc>
+                    <dc:creator>La Varenne (1618-1678). Auteur du texte / Autrice du texte</dc:creator>
+                    <dc:date>1670</dc:date>
+                    <dc:description>[Le Cuisinier françois... par le sieur de La Varenne,... (français)]</dc:description>
+                    <dc:description>Avec mode texte</dc:description>
+                    <dc:format>In-12, pièces limin., 358 p.</dc:format>
+                    <dc:format>Nombre total de vues : 386</dc:format>
+                    <dc:identifier>https://gallica.bnf.fr/ark:/12148/bpt6k8709756w</dc:identifier>
+                    <dc:identifier>NUMM-8709756</dc:identifier>
+                    <dc:language>fre</dc:language>
+                    <dc:publisher>Cie des imprimeurs et marchands libraires associés (Paris)</dc:publisher>
+                    <dc:relation>Notice d’oeuvre : http://catalogue.bnf.fr/ark:/12148/cb288148484</dc:relation>
+                    <dc:relation>Notice du catalogue : http://catalogue.bnf.fr/ark:/12148/cb307544418</dc:relation>
+                    <dc:rights>domaine public</dc:rights>
+                    <dc:rights>public domain</dc:rights>
+                    <dc:source>Bibliothèque nationale de France, département Réserve des livres rares, RES-V-3041</dc:source>
+                    <dc:title>Le Cuisinier françois... par le sieur de La Varenne,...</dc:title>
+                    <dc:type>text</dc:type>
+                    <dc:type>monographie imprimée</dc:type>
+                    <dc:type>printed monograph</dc:type>
+                </oai_dc:dc>
+            </srw:recordData>
+            <srw:recordIdentifier>ark</srw:recordIdentifier>
+            <srw:recordPosition>1</srw:recordPosition>
+            <srw:extraRecordData>
+                <epubFile></epubFile>
+                <firstIndexationDate>2023/12/04</firstIndexationDate>
+                <highres>https://gallica.bnf.fr/ark:/12148/bpt6k8709756w.highres</highres>
+                <infoSupModifiable></infoSupModifiable>
+                <link>https://gallica.bnf.fr/ark:/12148/bpt6k8709756w</link>
+                <lowres>https://gallica.bnf.fr/ark:/12148/bpt6k8709756w.lowres</lowres>
+                <medres>https://gallica.bnf.fr/ark:/12148/bpt6k8709756w.medres</medres>
+                <nqamoyen>45.0</nqamoyen>
+                <provenance>Gallica</provenance>
+                <thumbnail>https://gallica.bnf.fr/ark:/12148/bpt6k8709756w.thumbnail</thumbnail>
+                <typedoc>monographies</typedoc>
+                <uri>bpt6k8709756w</uri>
+            </srw:extraRecordData>
+        </srw:record>
+        <srw:record>
+            <srw:recordSchema>http://www.openarchives.org/OAI/2.0/OAIdc.xsd</srw:recordSchema>
+            <srw:recordPacking>xml</srw:recordPacking>
+            <srw:recordData>
+                <oai_dc:dc>
+                    <dc:creator>La Varenne (1618-1678). Auteur du texte / Autrice du texte</dc:creator>
+                    <dc:date>1654</dc:date>
+                    <dc:description>[Le Cuisinier françois... par le sieur de La Varenne,... (français)]</dc:description>
+                    <dc:description>Avec mode texte</dc:description>
+                    <dc:format>In-8° , pièces limin., 354 p., index</dc:format>
+                    <dc:format>Nombre total de vues : 424</dc:format>
+                    <dc:identifier>https://gallica.bnf.fr/ark:/12148/bpt6k62887921</dc:identifier>
+                    <dc:identifier>NUMM-6288792</dc:identifier>
+                    <dc:language>fre</dc:language>
+                    <dc:publisher>P. David (Paris)</dc:publisher>
+                    <dc:relation>Notice d'ensemble : http://catalogue.bnf.fr/ark:/12148/cb30754439q</dc:relation>
+                    <dc:relation>Notice d’oeuvre : http://catalogue.bnf.fr/ark:/12148/cb288148484</dc:relation>
+                    <dc:relation>Notice du catalogue : http://catalogue.bnf.fr/ark:/12148/cb30754439q</dc:relation>
+                    <dc:rights>domaine public</dc:rights>
+                    <dc:rights>public domain</dc:rights>
+                    <dc:source>Bibliothèque nationale de France, département Littérature et art, V-44017</dc:source>
+                    <dc:title>Le Cuisinier françois... par le sieur de La Varenne,.... Edition 5</dc:title>
+                    <dc:type>text</dc:type>
+                    <dc:type>monographie imprimée</dc:type>
+                    <dc:type>printed monograph</dc:type>
+                </oai_dc:dc>
+            </srw:recordData>
+            <srw:recordIdentifier>ark</srw:recordIdentifier>
+            <srw:recordPosition>2</srw:recordPosition>
+            <srw:extraRecordData>
+                <epubFile></epubFile>
+                <firstIndexationDate>2012/10/24</firstIndexationDate>
+                <highres>https://gallica.bnf.fr/ark:/12148/bpt6k62887921.highres</highres>
+                <infoSupModifiable></infoSupModifiable>
+                <link>https://gallica.bnf.fr/ark:/12148/bpt6k62887921</link>
+                <lowres>https://gallica.bnf.fr/ark:/12148/bpt6k62887921.lowres</lowres>
+                <medres>https://gallica.bnf.fr/ark:/12148/bpt6k62887921.medres</medres>
+                <nqamoyen>87.47</nqamoyen>
+                <provenance>Gallica</provenance>
+                <thumbnail>https://gallica.bnf.fr/ark:/12148/bpt6k62887921.thumbnail</thumbnail>
+                <typedoc>monographies</typedoc>
+                <uri>bpt6k62887921</uri>
+            </srw:extraRecordData>
+        </srw:record>
+    </srw:records>
+    <srw:nextRecordPosition>4</srw:nextRecordPosition>
+</srw:searchRetrieveResponse>

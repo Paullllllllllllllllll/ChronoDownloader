@@ -1,4 +1,4 @@
-"""The e-rara adapter: SRU (MODS) search and IIIF downloads.
+"""The Visual Library adapters: SRU (MODS) search and IIIF downloads.
 
 Ported from the v1.30.3 tests ``TestERaraProvider``
 (tests/integration/test_providers.py).
@@ -14,6 +14,7 @@ import pytest
 
 from chronodownloader.iiif import extract_canvases
 from chronodownloader.net import Network
+from chronodownloader.providers._visual_library import build_query
 from chronodownloader.providers.base import (
     DownloadRequest,
     InvalidResponse,
@@ -21,13 +22,8 @@ from chronodownloader.providers.base import (
     SearchQuery,
     SearchRecord,
 )
-from chronodownloader.providers.e_rara import (
-    MANIFEST_URL,
-    SRU_URL,
-    ERara,
-    build_query,
-    parse_search,
-)
+from chronodownloader.providers.e_manuscripta import EManuscripta
+from chronodownloader.providers.e_rara import ERara
 from chronodownloader.providers.registry import Registry
 from chronodownloader.settings import Settings
 from tests.iiif.support import FULL, jpeg, json_reply
@@ -44,9 +40,9 @@ from .routing import (
     slot_of,
 )
 
-SRU = local_path(SRU_URL)
+SRU = local_path(ERara().sru_url)
 VLID = "29924315"
-MANIFEST = local_path(MANIFEST_URL.format(vlid=VLID))
+MANIFEST = local_path(ERara().item_manifest_url(VLID))
 
 
 @pytest.fixture
@@ -105,7 +101,7 @@ def test_the_search_sends_the_sru_parameters(
 
 def test_an_answer_that_is_not_xml_is_invalid() -> None:
     with pytest.raises(InvalidResponse):
-        parse_search(b"<html><body>Wartung")
+        ERara().parse_search(b"<html><body>Wartung")
 
 
 def test_the_recorded_search_parses(server: ScriptedServer, network: Network) -> None:
@@ -124,6 +120,22 @@ def test_the_recorded_search_parses(server: ScriptedServer, network: Network) ->
     assert record.iiif_manifest == "https://www.e-rara.ch/i3f/v20/29924315/manifest"
 
 
+def test_e_manuscripta_reads_its_own_site(
+    server: ScriptedServer, network: Network
+) -> None:
+    """Live answer of 24.12.2026 for "Kochbuch"."""
+    adapter = EManuscripta()
+    server.script(
+        "/www.e-manuscripta.ch/sru",
+        body_reply(fixture_bytes("e_manuscripta", "search_kochbuch.xml"), "text/xml"),
+    )
+    first, _second = adapter.search(SearchQuery("Kochbuch"), network=network, limit=2)
+    assert (first.provider, first.source_id) == ("e_manuscripta", "644433")
+    assert (first.title, first.year) == ("[Kochbuch]", 1600)
+    assert first.item_url == "https://www.e-manuscripta.ch/zuz/644433"
+    assert first.iiif_manifest == adapter.item_manifest_url("644433")
+
+
 def test_records_without_an_id_are_skipped() -> None:
     content = (
         b'<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/">'
@@ -132,7 +144,7 @@ def test_records_without_an_id_are_skipped() -> None:
         b"</titleInfo></mods></srw:recordData></srw:record></srw:records>"
         b"</srw:searchRetrieveResponse>"
     )
-    assert parse_search(content) == []
+    assert ERara().parse_search(content) == []
 
 
 def test_the_recorded_manifest_downloads(

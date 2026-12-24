@@ -1,11 +1,8 @@
 # Gallica fixtures
 
-Gallica answered every request with HTTP 403 on 19.10.2026, so no real search
-or manifest response could be recorded.
-
-- `sru_cuisinier_royal.xml`: synthetic; SRU oai_dc answer reconstructed from the
-  v1.30.3 test mocks (`TestGallicaSearchParsing`).
-- `manifest_bpt6k12345q.json`: synthetic; IIIF Presentation v2 manifest in
-  Gallica's shape (Image API service per canvas).
-- `sru_403_challenge.html`: live, 19.10.2026; the body of the SRU's HTTP 403
+- `sru_la_varenne.xml`: live, 24.12.2026; the search API's answer for
+  `dc.title all "cuisinier françois" and dc.creator all "La Varenne"`.
+- `manifest_bpt6k114423k.json`: live, 24.12.2026; IIIF v3 manifest, cut to its
+  first three canvases.
+- `sru_403_challenge.html`: live, 19.10.2026; the body of the website's HTTP 403
   (a Cloudflare managed challenge), trimmed, with tokens replaced by `REDACTED`.

@@ -155,7 +155,7 @@ def test_a_shadow_download_session_shows_the_gate_checks(session: Run) -> None:
     session.prompter.finish()
     assert "Gate checks" in session.screen
     assert "unreadable page" in session.screen
-    assert "Gate (shadow, model typesafe/jev-1.14): 0 request(s)" in session.screen
+    assert "Gate (shadow, model typesafe/jev-1.16): 0 request(s)" in session.screen
     assert "Run summary: 2 work(s): 2 complete" in session.screen
 
 

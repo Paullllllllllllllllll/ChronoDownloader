@@ -234,8 +234,10 @@ class RequestOptions(TypedDict, total=False):
     """Optional arguments of :meth:`Network.request`.
 
     ``timeout_s`` overrides the provider's ``timeout_s``; ``slot`` is a held
-    download slot the pacing reservation checks; ``quota`` charges each
-    attempt to the provider's daily quota. ``final_statuses`` lists HTTP
+    download slot the pacing reservation checks; ``pace_s`` is the pause the
+    provider needs after this request, used when it is longer than its
+    ``delay_ms`` (an operation with a tighter published quota); ``quota``
+    charges each attempt to the provider's daily quota. ``final_statuses`` lists HTTP
     statuses that are an expected answer for this call (BNE Digital's 500
     past the last page, a refusal of Anna's Archive's fast-download API):
     such an answer raises :class:`~chronodownloader.net.errors.RequestFailed`
@@ -251,6 +253,7 @@ class RequestOptions(TypedDict, total=False):
     timeout_s: float | None
     allow_redirects: bool
     slot: SlotToken | None
+    pace_s: float
     quota: bool
     final_statuses: frozenset[int]
 
@@ -370,6 +373,7 @@ class _Call:
     slot: SlotToken | None
     quota: AnnasQuota | None
     final_statuses: frozenset[int] = frozenset()
+    pace_s: float = 0.0
 
     @property
     def log_url(self) -> str:
@@ -633,7 +637,11 @@ class Network:
         if key == call.provider:
             return call
         return replace(
-            call, provider=key, policy=self.policy(key), session=self.session_for(key)
+            call,
+            provider=key,
+            policy=self.policy(key),
+            session=self.session_for(key),
+            pace_s=0.0,
         )
 
     def request(
@@ -762,6 +770,7 @@ class Network:
             slot=options.get("slot"),
             quota=quota,
             final_statuses=frozenset(options.get("final_statuses", ())),
+            pace_s=float(options.get("pace_s", 0.0)),
         )
 
     def _exchange[T](self, call: _Call, handle: _Handler[T]) -> T:
@@ -938,7 +947,7 @@ class Network:
         self._check_cancelled(call, admission)
         self._coordinator.wait_turn(
             call.provider,
-            policy.delay_ms / 1000.0,
+            max(policy.delay_ms / 1000.0, call.pace_s),
             policy.jitter_ms / 1000.0,
             slot=call.slot,
             sleep=sleep,

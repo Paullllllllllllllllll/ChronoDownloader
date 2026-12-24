@@ -953,7 +953,7 @@ def test_candidates_are_upserted_judged_and_kept_as_history(
 ) -> None:
     store = opened("a")
     lease = _acquire(store)
-    judgment = Judgment({"same_work": 0.97}, "accept", "typesafe/jev-1.14", "2026-10")
+    judgment = Judgment({"same_work": 0.97}, "accept", "typesafe/jev-1.16", "2026-10")
     ids = store.add_candidates(
         lease,
         [
@@ -1323,7 +1323,7 @@ def _label(file: FileRow, index: int, title_page: float) -> PageLabel:
         probabilities,
         page_types.VERSION,
         "general",
-        "typesafe/jev-1.14",
+        "typesafe/jev-1.16",
         "openrouter",
         "fp",
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,18 @@ def test_a_search_without_output_returns_the_table_and_writes_nothing(
     assert rows["ia1"].decision == "review"
     assert not rows["ia1"].chosen
     assert sorted(path.name for path in tmp_path.iterdir()) == ["home", "state"]
+
+
+def test_a_disabled_provider_is_left_out_of_the_search(settings: Settings) -> None:
+    off = replace(settings.providers["mdz"], enabled=False)
+    settings = replace(settings, providers={**settings.providers, "mdz": off})
+
+    planned = search_plan(settings, title="Le cuisinier francois")
+
+    assert planned.spec.matching.providers == ("internet_archive",)
+    assert "disabled providers left out: mdz" in planned.warnings[0]
+    with pytest.raises(core.PlanError, match="every provider of the run is disabled"):
+        search_plan(settings, title="Le cuisinier francois", providers=("mdz",))
 
 
 def test_a_search_with_output_stores_candidates_judgments_and_status(
