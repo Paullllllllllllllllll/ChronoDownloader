@@ -1,8 +1,6 @@
-"""The README agrees with the option tables and the settings example.
+"""The README's Command Reference agrees with the option tables.
 
-The comparison runs against the Command Reference (one ``### <command>``
-section per command with a flag table) and the first YAML block of the
-Settings File section.
+Each command has a ``### <command>`` section with a flag table.
 """
 
 from __future__ import annotations
@@ -16,7 +14,6 @@ from chronodownloader.spec import TABLES
 
 README = Path(__file__).resolve().parents[2] / "README.md"
 COMMANDS = "## Command Reference"
-SETTINGS = "## Settings File"
 FLAG_HEADER = ["Flag", "Description", "Default", "In `defaults:`"]
 SETTABLE_TEXT = {True: "yes", False: "no"}
 
@@ -155,24 +152,9 @@ def table_drift(text: str) -> list[str]:
     return problems
 
 
-def settings_block(text: str) -> str:
-    """Return the first YAML block of the Settings File section."""
-    lines = _section(text, SETTINGS)
-    start = lines.index("```yaml") + 1
-    end = lines.index("```", start)
-    return "\n".join(lines[start:end]) + "\n"
-
-
 def _readme() -> str:
     return README.read_text(encoding="utf-8")
 
 
 def test_readme_tables_match_the_option_tables() -> None:
     assert table_drift(_readme()) == []
-
-
-def test_readme_settings_block_is_the_example_file() -> None:
-    from chronodownloader.settings import EXAMPLE_SETTINGS_PATH
-
-    example = EXAMPLE_SETTINGS_PATH.read_text(encoding="utf-8")
-    assert settings_block(_readme()) == example

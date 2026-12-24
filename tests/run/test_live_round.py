@@ -85,7 +85,7 @@ def test_a_download_without_files_falls_back_to_the_next_acceptable_candidate(
         "complete",
         "internet_archive",
     )
-    assert [item for item, _present in mdz.downloads] == ["bsb1", "bsb2"]
+    assert sorted(item for item, _present in mdz.downloads) == ["bsb1", "bsb2"]
     assert [item for item, _present in ia.downloads] == ["ia1"]
     with Store(out) as store:
         tried = [(a.source_id, a.outcome) for a in store.attempts("E1")]

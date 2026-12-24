@@ -15,8 +15,8 @@ tests/
 ├── cli/          # help goldens, agent contract, README option check
 ├── core/         # architecture, coordination, SQLite helper, spec, inputs, budget
 ├── fixtures/     # recorded provider responses, jev_eval matching fixture
-├── iiif/         # manifest parsing, renderings, page download, completeness
-├── matching/     # fuzzy scores, judge client, policy, regression gate
+├── iiif/         # manifest parsing, renderings, page download
+├── matching/     # fuzzy scores, judge, gate, policy, title pages, regression
 ├── net/          # paced requests, downloads, payload checks, impersonation
 ├── options/      # option tables, wizard, prompts, settings loader
 ├── output/       # store, leases, paths, index.csv

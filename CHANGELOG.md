@@ -1,5 +1,10 @@
 # Changelog
 
+- **v1.10.2** (24 December 2026) -- Documentation pass. The README links the packaged
+  example settings instead of copying their 248 lines, describes the `decisions` and
+  `title_pages` blocks it had left out, and lists every core module under Architecture.
+  A test that assumed two parallel works finish in a fixed order no longer does. No
+  change to the tool.
 - **v1.10.1** (24 December 2026) -- Removes code no command reached and tests that
   guarded nothing of their own. Gone from the package are helpers left over from the
   shared Chrono code (option conditions, item progress, manifest summaries, a second
