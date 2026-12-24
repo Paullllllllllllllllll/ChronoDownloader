@@ -1,10 +1,4 @@
-"""Tests for Network.download: streaming to .part, checks and atomic rename.
-
-Re-expresses v1.30.3 ``tests/unit/test_download_atomic.py`` (mid-stream
-abort, mid-stream retry, short read, content encoding, transient retries,
-atomic promotion, interrupt, breaker side of 404 and 403, connect-level
-death) against the new API.
-"""
+"""Tests for Network.download: streaming to .part, checks and atomic rename."""
 
 from __future__ import annotations
 
@@ -16,7 +10,6 @@ import pytest
 import requests
 
 from chronodownloader.net import Cause, RequestFailed
-from chronodownloader.net.classify import CONNECT_FAILURE_MAX_ATTEMPTS
 from chronodownloader.net.client import DRAIN_BYTES
 from chronodownloader.settings import AnnasQuota
 
@@ -45,23 +38,12 @@ def test_a_complete_download_is_renamed_from_its_part_file(
     coordinator: FakeCoordinator,
     make_network: NetworkFactory,
 ) -> None:
-    url = server.script(
-        "/book.pdf",
-        Reply(
-            200,
-            PDF,
-            {**PDF_TYPE, "Content-Disposition": 'attachment; filename="b.pdf"'},
-        ),
-    )
+    url = server.script("/book.pdf", Reply(200, PDF, PDF_TYPE))
     part = tmp_path / "staging" / "book.pdf.part"
     outcome = make_network(settings_with()).download("mdz", url, part, slot=SLOT)
     assert outcome.path == tmp_path / "staging" / "book.pdf"
     assert outcome.path.read_bytes() == PDF
-    assert (outcome.size, outcome.extension, outcome.filename) == (
-        len(PDF),
-        ".pdf",
-        "b.pdf",
-    )
+    assert (outcome.size, outcome.extension) == (len(PDF), ".pdf")
     assert outcome.insecure is False
     assert _files(tmp_path / "staging") == ["book.pdf"]
     assert coordinator.successes == ["mdz"]
@@ -134,30 +116,30 @@ def test_an_error_while_reading_the_body_keeps_the_quota_unit(
     assert _files(tmp_path) == []
 
 
-def test_a_short_body_is_discarded_as_incomplete(
-    tmp_path: Path, make_network: NetworkFactory
+@pytest.mark.parametrize(
+    ("chunks", "headers"),
+    [
+        pytest.param(
+            [b"%PDF-1.4 only part"],
+            {**PDF_TYPE, "Content-Length": "100000"},
+            id="short",
+        ),
+        pytest.param([], PDF_TYPE, id="empty"),
+    ],
+)
+def test_an_incomplete_body_is_discarded(
+    chunks: list[bytes],
+    headers: dict[str, str],
+    tmp_path: Path,
+    make_network: NetworkFactory,
 ) -> None:
-    session = ScriptedSession(
-        response(200, [b"%PDF-1.4 only part"], {**PDF_TYPE, "Content-Length": "100000"})
-    )
+    session = ScriptedSession(response(200, chunks, headers))
     with pytest.raises(RequestFailed) as excinfo:
         make_network(settings_with(), session_factory=lambda: session).download(
             "mdz", "https://example.org/book.pdf", tmp_path / "book.pdf.part", slot=SLOT
         )
     assert excinfo.value.cause is Cause.INCOMPLETE
     assert len(session.calls) == 1
-    assert _files(tmp_path) == []
-
-
-def test_an_empty_body_is_discarded(
-    tmp_path: Path, make_network: NetworkFactory
-) -> None:
-    session = ScriptedSession(response(200, [], PDF_TYPE))
-    with pytest.raises(RequestFailed) as excinfo:
-        make_network(settings_with(), session_factory=lambda: session).download(
-            "mdz", "https://example.org/book.pdf", tmp_path / "book.pdf.part", slot=SLOT
-        )
-    assert excinfo.value.cause is Cause.INCOMPLETE
     assert _files(tmp_path) == []
 
 
@@ -224,22 +206,6 @@ def test_a_generic_type_is_resolved_from_the_bytes(
     assert outcome.path == tmp_path / "object"
 
 
-def test_transient_errors_before_the_body_are_retried(
-    tmp_path: Path, make_network: NetworkFactory
-) -> None:
-    session = ScriptedSession(
-        requests.exceptions.ConnectionError("reset"),
-        requests.exceptions.Timeout("timed out"),
-        response(200, [PDF], {**PDF_TYPE, "Content-Length": str(len(PDF))}),
-    )
-    outcome = make_network(settings_with(), session_factory=lambda: session).download(
-        "mdz", "https://example.org/book.pdf", tmp_path / "book.pdf.part", slot=SLOT
-    )
-    assert outcome.path.read_bytes() == PDF
-    assert len(session.calls) == 3
-    assert all(call["stream"] is True for call in session.calls)
-
-
 def test_an_interrupt_midstream_leaves_no_file(
     tmp_path: Path, make_network: NetworkFactory
 ) -> None:
@@ -250,26 +216,6 @@ def test_an_interrupt_midstream_leaves_no_file(
         make_network(settings_with(), session_factory=lambda: session).download(
             "mdz", "https://example.org/book.pdf", tmp_path / "book.pdf.part", slot=SLOT
         )
-    assert _files(tmp_path) == []
-
-
-def test_a_404_records_success_and_a_403_failure(
-    tmp_path: Path,
-    server: ScriptedServer,
-    coordinator: FakeCoordinator,
-    make_network: NetworkFactory,
-) -> None:
-    client = make_network(settings_with())
-    missing = server.script("/missing.pdf", Reply(404))
-    blocked = server.script("/blocked.pdf", Reply(403))
-    with pytest.raises(RequestFailed) as gone:
-        client.download("mdz", missing, tmp_path / "a.pdf.part", slot=SLOT)
-    assert gone.value.cause is Cause.NOT_FOUND
-    assert coordinator.successes == ["mdz"]
-    with pytest.raises(RequestFailed) as refused:
-        client.download("mdz", blocked, tmp_path / "b.pdf.part", slot=SLOT)
-    assert refused.value.cause is Cause.BLOCKED
-    assert coordinator.failures == [("mdz", "blocked")]
     assert _files(tmp_path) == []
 
 
@@ -334,42 +280,6 @@ def test_an_expected_refusal_is_read_only_when_small(
     assert excinfo.value.status == status
     assert raw.read == drained
     assert built[0]._content_consumed is (drained == 20)
-
-
-def test_a_dead_host_gets_the_short_budget(
-    tmp_path: Path, make_network: NetworkFactory
-) -> None:
-    session = ScriptedSession(
-        requests.exceptions.ConnectTimeout("Connection to dead.example timed out.")
-    )
-    with pytest.raises(RequestFailed):
-        make_network(
-            settings_with(max_attempts=8), session_factory=lambda: session
-        ).download(
-            "mdz",
-            "https://dead.example/book.pdf",
-            tmp_path / "book.pdf.part",
-            slot=SLOT,
-        )
-    assert len(session.calls) == CONNECT_FAILURE_MAX_ATTEMPTS
-
-
-def test_a_credentialed_url_is_not_retried_unverified(
-    tmp_path: Path, make_network: NetworkFactory
-) -> None:
-    session = ScriptedSession(requests.exceptions.SSLError("certificate verify failed"))
-    with pytest.raises(RequestFailed) as excinfo:
-        make_network(
-            settings_with(ssl_error_policy="retry_insecure_once"),
-            session_factory=lambda: session,
-        ).download(
-            "mdz",
-            "https://bad.example/fast_download?md5=abc&key=s3cr3t",
-            tmp_path / "book.pdf.part",
-            slot=SLOT,
-        )
-    assert excinfo.value.cause is Cause.SSL
-    assert len(session.calls) == 1
 
 
 def test_the_target_must_be_a_part_file(

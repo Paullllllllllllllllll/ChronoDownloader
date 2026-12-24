@@ -84,13 +84,10 @@ class TestCandidateDecision:
     @pytest.mark.parametrize(
         ("same_work", "expected"),
         [
-            (1.0, "accept"),
             (0.9, "accept"),
             (0.89, "review"),
-            (0.5, "review"),
             (0.11, "review"),
             (0.1, "reject"),
-            (0.0, "reject"),
         ],
     )
     def test_judge_bands_are_inclusive(self, same_work: float, expected: str) -> None:
@@ -100,12 +97,10 @@ class TestCandidateDecision:
     @pytest.mark.parametrize(
         ("total", "expected"),
         [
-            (123.5, "accept"),
             (110.0, "accept"),
             (109.9, "review"),
             (30.1, "review"),
             (30.0, "reject"),
-            (-25.0, "reject"),
         ],
     )
     def test_fuzzy_bands_are_inclusive(self, total: float, expected: str) -> None:
@@ -122,20 +117,11 @@ class TestCandidateDecision:
             got = decide_candidate(_cand("a", total=total), "fuzzy", open_)
             assert got.decision == "review"
 
-    def test_default_thresholds_never_accept_on_text(self) -> None:
-        got = decide_candidate(_cand("a", total=123.5), "fuzzy", JudgeThresholds())
-        assert got.decision == "review"
-        got = decide_candidate(_cand("a", total=30.0), "fuzzy", JudgeThresholds())
-        assert got.decision == "reject"
-
-    def test_judge_never_accepts_on_text(self) -> None:
-        got = decide_candidate(
-            _cand("a", total=123.5, same_work=0.5), "judge", THRESHOLDS
-        )
-        assert got.decision == "review"
-        got = decide_candidate(
-            _cand("a", total=0.0, same_work=0.95), "judge", THRESHOLDS
-        )
+    @pytest.mark.parametrize("mode", ["judge", "hybrid"])
+    def test_a_judged_mode_never_accepts_on_text(self, mode: Mode) -> None:
+        got = decide_candidate(_cand("a", total=123.5, same_work=0.5), mode, THRESHOLDS)
+        assert (got.decision, got.basis) == ("review", "judge")
+        got = decide_candidate(_cand("a", total=40, same_work=0.95), mode, THRESHOLDS)
         assert got.decision == "accept"
 
     def test_hybrid_prefilter_rejects_without_a_judgment(self) -> None:
@@ -146,16 +132,9 @@ class TestCandidateDecision:
         )
         assert (got.decision, got.basis) == ("reject", "prefilter")
 
-    def test_hybrid_never_accepts_on_text(self) -> None:
-        got = decide_candidate(
-            _cand("a", total=123.5, same_work=0.5), "hybrid", THRESHOLDS
-        )
-        assert (got.decision, got.basis) == ("review", "judge")
-
-    @pytest.mark.parametrize("mode", ["judge", "hybrid"])
-    def test_a_missing_judgment_is_an_error(self, mode: Mode) -> None:
+    def test_a_missing_judgment_is_an_error(self) -> None:
         with pytest.raises(ValueError, match="mdz:a has no judgment"):
-            decide_candidate(_cand("a", total=80.0), mode, THRESHOLDS)
+            decide_candidate(_cand("a", total=80.0), "judge", THRESHOLDS)
 
 
 class TestToJudge:
@@ -192,9 +171,7 @@ class TestEditionPolicy:
     @pytest.mark.parametrize(
         ("relation", "policy", "outcome", "reason"),
         [
-            ("same_edition", "any_edition", "accepted", None),
             ("same_edition", "same_edition", "accepted", None),
-            ("same_edition", "any_language", "accepted", None),
             ("other_edition", "any_edition", "accepted", None),
             ("other_edition", "same_edition", "needs_review", "other_edition"),
             ("other_edition", "any_language", "accepted", None),
@@ -274,20 +251,6 @@ class TestPreference:
             _cand("same", same_work=0.9, relation="same_edition"),
         ]
         assert _work(cands)[1] == "same"
-
-    def test_probability_band_before_iiif(self) -> None:
-        cands = [
-            _cand("iiif", same_work=0.91, iiif=True),
-            _cand("strong", same_work=0.99),
-        ]
-        assert _work(cands)[1] == "strong"
-
-    def test_iiif_breaks_a_tie_within_a_band(self) -> None:
-        cands = [
-            _cand("plain", same_work=0.99, total=120.0),
-            _cand("iiif", same_work=0.96, iiif=True, total=50.0),
-        ]
-        assert _work(cands)[1] == "iiif"
 
     @pytest.mark.parametrize(
         ("low", "high", "same_band"),

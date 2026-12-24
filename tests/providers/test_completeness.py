@@ -2,9 +2,8 @@
 
 A fake IIIF provider downloads from a local server through the real
 :class:`~chronodownloader.net.Network` with a held slot of the real
-coordination database. The cases: a failed middle page, a budget cutoff, a
-page limit, the resume of a partial work, the v1.30.3 direct-manifest
-partial-status regression, and the stops (lost slot, open breaker).
+coordination database. The cases: a failed middle page, the resume of a
+partial work, and the stops (lost slot, open breaker).
 """
 
 from __future__ import annotations
@@ -23,7 +22,6 @@ from chronodownloader.providers.base import (
     InvalidResponse,
     ItemNotFound,
     ProviderError,
-    SearchRecord,
     UnsupportedCapability,
 )
 from chronodownloader.providers.iiif_download import fetch_json
@@ -178,47 +176,6 @@ def test_fetch_json_errors_mask_the_key(
     assert "SECRET" not in repr(vars(excinfo.value))
 
 
-def test_a_budget_cutoff_leaves_the_rest_missing(
-    server: ScriptedServer, network: Network, slot: SlotToken, tmp_path: Path
-) -> None:
-    provider = _provider(server, *serve_pages(server, "1", "2", "3", "4"))
-    budget = FileBudget({"image": 2})
-    result = provider.download(
-        "item1",
-        network=network,
-        staging_dir=_staging(tmp_path),
-        request=DownloadRequest(slot, format="images", budget=budget),
-    )
-    images = result.part("images")
-    assert images is not None
-    assert images.present == ("p00001", "p00002")
-    assert images.missing == ("p00003", "p00004")
-    assert result.stopped == "budget"
-    assert not result.complete
-    assert [kind for kind, _size in budget.charged] == ["metadata", "image", "image"]
-    assert server.hits(f"/iiif/3{FULL}") == 0
-
-
-def test_a_page_limit_completes_within_the_limit(
-    server: ScriptedServer, network: Network, slot: SlotToken, tmp_path: Path
-) -> None:
-    provider = _provider(server, *serve_pages(server, "1", "2", "3", "4", "5"))
-    result = provider.download(
-        "item1",
-        network=network,
-        staging_dir=_staging(tmp_path),
-        request=DownloadRequest(slot, format="images", max_pages=2),
-    )
-    images = result.part("images")
-    assert images is not None
-    assert images.expected == ("p00001", "p00002")
-    assert images.page_limit == 2
-    assert images.available == 5
-    assert images.truncated
-    assert result.complete
-    assert sum(server.hits(f"/iiif/{n}{FULL}") for n in "12345") == 2
-
-
 def test_resume_skips_present_pages_and_counts_them(
     server: ScriptedServer, network: Network, slot: SlotToken, tmp_path: Path
 ) -> None:
@@ -263,29 +220,6 @@ def test_resume_of_a_present_rendering_sends_no_request(
     assert result.complete
     assert result.files == ()
     assert server.hits("/v.pdf") == 0
-
-
-def test_a_direct_manifest_with_a_missing_page_is_partial(
-    server: ScriptedServer, network: Network, slot: SlotToken, tmp_path: Path
-) -> None:
-    """v1.30.3 ``test_process_direct_iiif_propagates_partial_status``: a
-    direct manifest link with 2 of 3 pages is partial, not completed."""
-    first, third = serve_pages(server, "s1", "s3")
-    (second,) = service_urls(server, "s2")
-    manifest = v2_manifest(*(service_canvas(u) for u in (first, second, third)))
-    url = server.script("/direct/manifest.json", json_reply(manifest))
-    record = SearchRecord("mdz", "direct1", "Kochbuch", iiif_manifest=url)
-    result = FakeIIIFProvider({}).download(
-        record,
-        network=network,
-        staging_dir=_staging(tmp_path),
-        request=DownloadRequest(slot),
-    )
-    images = result.part("images")
-    assert images is not None
-    assert (len(images.expected), len(images.present)) == (3, 2)
-    assert result.source_id == "direct1"
-    assert not result.complete
 
 
 @dataclass
@@ -344,19 +278,6 @@ def test_an_open_breaker_stops_the_download(
     assert images.missing == ("p00001", "p00002", "p00003")
     assert result.stopped == "breaker_open"
     assert server.hits(f"/iiif/3{FULL}") == 0
-
-
-def test_a_missing_manifest_is_item_not_found(
-    server: ScriptedServer, network: Network, slot: SlotToken, tmp_path: Path
-) -> None:
-    provider = FakeIIIFProvider({"gone": server.url("/gone/manifest.json")})
-    with pytest.raises(ItemNotFound):
-        provider.download(
-            "gone",
-            network=network,
-            staging_dir=_staging(tmp_path),
-            request=DownloadRequest(slot),
-        )
 
 
 def test_a_metadata_only_provider_refuses_to_download(

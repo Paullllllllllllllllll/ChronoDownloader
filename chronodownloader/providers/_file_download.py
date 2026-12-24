@@ -6,7 +6,7 @@ rendering. The IIIF manifest strategy
 (:func:`~chronodownloader.providers.iiif_download.download_manifest`) uses
 it, and so do the Internet Archive and Google Books adapters, which list an
 item's whole-document files and page images themselves.
-:func:`wants_images` applies the ``--format`` rule (decision D2);
+:func:`wants_images` applies the ``--format`` rule;
 :func:`get_json` fetches a JSON object with query parameters, so that a key
 passed as a parameter never appears in an error's URL.
 """

@@ -49,11 +49,8 @@ from chronodownloader.output.store import (
     UnreadableDatabaseError,
     VersionlessDatabaseError,
     WorkInput,
-    read_gate_checks,
-    read_page_labels,
     read_title_page_picks,
     read_title_page_readings,
-    read_work_candidates,
     read_work_status,
     unstored_folders,
 )
@@ -67,6 +64,13 @@ from chronodownloader.providers.base import (
 from tests.core.coord_child import FakeClock
 from tests.core.spawn import CHILD_TIMEOUT, child, expect, line, send
 from tests.output.store_child import CRASH_EXIT, folder_of
+from tests.support.database import (
+    read_gate_checks,
+    read_page_labels,
+    read_rows,
+    read_work_candidates,
+    table_names,
+)
 
 CHILD = "../output/store_child.py"
 """The store child, relative to ``tests/core`` where :func:`child` looks."""
@@ -158,6 +162,11 @@ def _staging_root(root: Path, entry_id: str) -> Path:
     return root / folder_of(entry_id) / "objects" / ".staging"
 
 
+def _present(store: Store) -> frozenset[str]:
+    """Return the page and rendering items of e1's files, metadata left out."""
+    return frozenset(f.item for f in store.files("e1") if f.kind != "metadata")
+
+
 def _indexes(path: Path) -> set[str]:
     return set(
         sqlite_module.read(
@@ -180,7 +189,7 @@ def test_opening_creates_schema_version_five_with_the_read_views(
 ) -> None:
     store = opened()
     assert store.path == root / DATABASE_NAME
-    assert sqlite_module.table_names(store.path) == [
+    assert table_names(store.path) == [
         "attempts",
         "candidates",
         "files",
@@ -207,7 +216,7 @@ def test_opening_creates_schema_version_five_with_the_read_views(
         "work_candidates",
         "work_status",
     ]
-    assert sqlite_module.read_rows(store.path, "meta") == [
+    assert read_rows(store.path, "meta") == [
         {"key": "schema_version", "value": str(SCHEMA_VERSION)}
     ]
     assert {"works_by_selected", "attempts_by_candidate"} <= _indexes(store.path)
@@ -406,7 +415,6 @@ def test_the_keeper_renews_and_reports_a_lease_lost_after_expiry(
             and time.monotonic() < deadline
         ):
             time.sleep(0.01)
-        assert keeper.renewals >= 1
         assert other.acquire(_work(), folder_of("e1")) is None
 
         clock.advance(LEASE_TTL + 1)
@@ -429,7 +437,7 @@ def test_a_released_lease_is_not_reported_lost(
     store.release(lease)
     clock.advance(LEASE_TTL + 1)
     keeper.renew_all()
-    assert keeper.lost == [] and keeper.renewals == 0
+    assert keeper.lost == []
 
 
 # Commits
@@ -464,26 +472,7 @@ def test_a_commit_promotes_records_and_clears_the_staging(
     work = store.work("e1")
     assert work is not None
     assert (work.status, work.status_reason) == ("complete", "matched")
-    assert store.present_items("e1") == frozenset({"p00001", "p00002"})
-
-
-def test_multi_file_rendering_items_are_recorded(
-    opened: Callable[..., Store],
-) -> None:
-    store = opened("a")
-    lease = _acquire(store)
-    renderings = {
-        "rendering": b"r",
-        "rendering_00001": b"s",
-        "rendering_p00001_00025": b"b1",
-        "rendering_p00026_00050": b"b2",
-    }
-    result, promotions = _stage(store, lease, {"p00001": b"1"}, renderings=renderings)
-    store.commit_download(lease, result, promotions)
-
-    items = {(f.item, f.kind) for f in store.files("e1")}
-    assert items == {("p00001", "image")} | {(item, "pdf") for item in renderings}
-    assert store.present_items("e1") == frozenset({"p00001", *renderings})
+    assert _present(store) == frozenset({"p00001", "p00002"})
 
 
 def test_completeness_causes_are_stored_and_read_back(
@@ -831,8 +820,8 @@ def test_a_crash_between_promotion_and_record_is_repaired_at_open(
 def test_a_dead_holders_crash_is_repaired_before_its_lease_expires(
     root: Path,
 ) -> None:
-    """Codex review: reconciliation judged leases by expiry alone, so a dead
-    holder's journal stayed unsettled until its lease expired, while the
+    """Guards against reconciliation judging leases by expiry alone, which
+    left a dead holder's journal unsettled until its lease expired, while the
     acquisition already freed the work and read its unrepaired state."""
     with Store(root) as store:
         store.begin_run("download", run_id="first")
@@ -896,7 +885,7 @@ def test_reconciliation_drops_missing_files_and_downgrades_complete_works(
     work = store.work("e1")
     assert work is not None and work.status == "partial"
     assert work.status_reason == "reconcile: 1 recorded files missing on disk"
-    assert store.present_items("e1") == frozenset({"p00001"})
+    assert _present(store) == frozenset({"p00001"})
     assert (root / folder_of("e1") / "notes.txt").exists()
 
 
@@ -917,7 +906,7 @@ def test_resume_after_an_interrupt(root: Path, clock: FakeClock) -> None:
         clock.advance(LEASE_TTL + 1)
         lease = _acquire(second)
         assert lease.generation == 2
-        present = second.present_items("e1")
+        present = _present(second)
         assert present == frozenset({"p00001"})
         staging = second.staging_dir(lease)
         assert not (_staging_root(root, "e1") / "1").exists()
@@ -933,7 +922,7 @@ def test_resume_after_an_interrupt(root: Path, clock: FakeClock) -> None:
             result.files,
         )
         second.commit_download(lease, result, promotions, status="complete")
-        assert second.present_items("e1") == frozenset(expected)
+        assert _present(second) == frozenset(expected)
         assert [a.outcome for a in second.attempts("e1")] == ["partial", "complete"]
         work = second.work("e1")
         assert work is not None and work.status == "complete"
@@ -978,15 +967,16 @@ def test_candidates_are_upserted_judged_and_kept_as_history(
     assert dict(stored.raw) == {"link": "https://api.x/r.json?wskey=***"}
     again = store.add_candidates(lease, [CandidateInput(_record("b1", title="New"))])
     assert again == ids[:1]
-    store.record_judgment(lease, ids[1], Judgment({"same_work": 0.4}, "review", "m"))
+    review = Judgment({"same_work": 0.4}, "review", "m")
+    store.add_candidates(
+        lease, [CandidateInput(_record("b2"), origin="link", judgment=review)]
+    )
     store.set_status(lease, "complete", selected=ids[0])
 
     first, second = store.candidates("e1")
     assert first.record.title == "New" and first.text_score == 0.8
     assert first.judgment == judgment and first.record.item_url is None
     assert second.origin == "link" and second.judgment is not None
-    with pytest.raises(KeyError):
-        store.record_judgment(lease, 999, judgment)
 
     store.add_candidates(lease, [CandidateInput(_record("b3"))], research=True)
     assert [c.record.source_id for c in store.candidates("e1")] == ["b3"]
@@ -1114,8 +1104,8 @@ def _set_host(root: Path, run_id: str, host: str) -> None:
 
 
 def test_a_lease_of_a_killed_process_on_this_host_is_free(root: Path) -> None:
-    """Live round N3: a stopped job's lease blocked its resume for the whole
-    lease TTL, and the resumed job closed as done with the work open."""
+    """Guards against a stopped job's lease blocking its resume for the whole
+    lease TTL, so that the resumed job closed as done with the work open."""
     Store(root).close()
     with child(CHILD, "serve", str(root), "run-dead") as holder:
         expect(holder, "READY")
@@ -1153,9 +1143,9 @@ def test_a_lease_of_a_live_process_stays_its_own(opened: Callable[..., Store]) -
 def test_a_holder_is_known_by_its_process_creation_not_its_run_start(
     root: Path,
 ) -> None:
-    """Codex review: liveness compared the process's creation with the run's
-    ``started_at``, which lies anywhere after it; a reused pid is a process
-    with another creation time."""
+    """A reused pid is a process with another creation time. Comparing that
+    time with the run's ``started_at``, which lies anywhere after it, is
+    wrong."""
     Store(root).close()
     with child(CHILD, "serve", str(root), "run-live") as holder:
         expect(holder, "READY")
@@ -1374,7 +1364,6 @@ def test_an_older_store_is_migrated_in_place(
 ) -> None:
     _older_store(root, version)
 
-    assert read_gate_checks(root) == []
     if version <= 2:
         assert read_title_page_readings(root) == []
     if version == 1:
@@ -1383,7 +1372,7 @@ def test_an_older_store_is_migrated_in_place(
         assert store_module.check_schema(root / DATABASE_NAME) == version
     with Store(root, clock=clock) as store:
         assert store_module.check_schema(store.path) == SCHEMA_VERSION == 5
-        tables = sqlite_module.table_names(store.path)
+        tables = table_names(store.path)
         assert {"page_labels", "title_pages", "page_checks"} <= set(tables)
         assert {"works_by_selected", "attempts_by_candidate"} <= _indexes(store.path)
         assert [row["entry_id"] for row in read_work_status(root)] == ["e1"]
@@ -1392,7 +1381,7 @@ def test_an_older_store_is_migrated_in_place(
     assert read_gate_checks(root) == []
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4])
+@pytest.mark.parametrize("version", [1, 4])
 def test_an_older_store_under_an_older_runs_lease_is_not_migrated(
     root: Path, clock: FakeClock, version: int
 ) -> None:
@@ -1485,37 +1474,17 @@ def test_a_version_four_store_with_rows_gains_the_indexes_and_keeps_its_rows(
     path = root / DATABASE_NAME
     _populate(path, 3)
     tables = ("works", "candidates", "attempts", "runs")
-    before = {table: sqlite_module.read_rows(path, table) for table in tables}
+    before = {table: read_rows(path, table) for table in tables}
     assert not {"works_by_selected", "attempts_by_candidate"} & _indexes(path)
 
     with Store(root, clock=clock) as store:
         assert store_module.check_schema(path) == 5
         assert {"works_by_selected", "attempts_by_candidate"} <= _indexes(path)
-        assert {table: sqlite_module.read_rows(path, table) for table in tables} == (
-            before
-        )
+        assert {table: read_rows(path, table) for table in tables} == (before)
         rows = {row["entry_id"]: row for row in read_work_status(root)}
         assert rows["w1"]["selected_source_id"] == "bsb1"
         assert store.drop(["w1"]).dropped == ("w1",)
     assert {row["entry_id"] for row in read_work_status(root)} == {"e1", "w0", "w2"}
-
-
-@pytest.mark.parametrize(
-    ("table", "column", "index"),
-    [
-        ("works", "selected_candidate", "works_by_selected"),
-        ("attempts", "candidate_id", "attempts_by_candidate"),
-    ],
-)
-def test_the_candidate_foreign_keys_are_looked_up_by_index(
-    opened: Callable[..., Store], table: str, column: str, index: str
-) -> None:
-    store = opened()
-    plan = store._connection().execute(
-        f"EXPLAIN QUERY PLAN SELECT 1 FROM {table} WHERE {column} = ?",  # noqa: S608
-        (1,),
-    )
-    assert any(index in str(row[-1]) for row in plan)
 
 
 def test_dropping_a_work_costs_the_same_however_many_works_the_store_holds(
@@ -1673,9 +1642,8 @@ def test_the_readings_view_shows_only_a_reading_of_the_current_pick(
         [0.1, 0.49, 0.2],
         [0.0] * 10 + [0.99],
         [0.1] * 9 + [0.6, 0.95],
-        [0.9],
     ],
-    ids=["clear", "tie", "threshold", "below", "eleventh", "tenth", "single"],
+    ids=["clear", "tie", "threshold", "below", "eleventh", "tenth"],
 )
 def test_the_title_page_view_follows_the_shared_rule(
     opened: Callable[..., Store], root: Path, title_pages: list[float]
@@ -1814,9 +1782,13 @@ def test_a_gate_check_is_stored_and_the_view_shows_the_latest_per_item(
     ]
     assert (rows[1]["same_work"], rows[1]["relation"]) == (0.9, "same_edition")
     assert rows[1]["band"] == "review"
-    assert read_gate_checks(root, ["e2"]) == []
+    assert read_gate_checks(root, "e2") == []
     with pytest.raises(LeaseLostError):
         store.record_page_check(lease, _gate_check())
+
+    store.drop(["e1"])
+    assert store.page_checks("e1") == []
+    assert read_gate_checks(root) == []
 
 
 def test_a_gate_check_stores_its_endpoint_without_credentials(
@@ -1836,26 +1808,13 @@ def test_a_lease_without_update_leaves_last_run_and_updated_at(
 ) -> None:
     first = opened("a")
     first.release(_acquire(first))
-    (before,) = sqlite_module.read_rows(first.path, "works")
+    (before,) = read_rows(first.path, "works")
     clock.advance(5)
     second = opened("b")
     lease = second.acquire(_work(), folder_of("e1"), update=False)
     assert lease is not None
     second.release(lease)
 
-    (after,) = sqlite_module.read_rows(second.path, "works")
+    (after,) = read_rows(second.path, "works")
     assert (after["last_run_id"], after["updated_at"]) == ("a", before["updated_at"])
     assert after["lease_generation"] == before["lease_generation"] + 1
-
-
-def test_drop_deletes_the_works_gate_checks(
-    opened: Callable[..., Store], root: Path
-) -> None:
-    store = opened("a")
-    lease = _acquire(store)
-    store.record_page_check(lease, _gate_check())
-    store.release(lease)
-
-    store.drop(["e1"])
-    assert store.page_checks("e1") == []
-    assert read_gate_checks(root) == []

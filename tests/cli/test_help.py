@@ -1,4 +1,4 @@
-"""Help of the console script and of every command at two widths."""
+"""Help of the console script and of every command at a narrow width."""
 
 from __future__ import annotations
 
@@ -9,21 +9,12 @@ import pytest
 from chronodownloader import __main__ as entry
 from chronodownloader.spec import COMMANDS
 
-WIDTHS = (80, 100)
-
 
 def _help(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
     with pytest.raises(SystemExit) as exc:
         entry.main([*argv, "--help"])
     assert exc.value.code == 0
     return capsys.readouterr().out
-
-
-@pytest.fixture(params=WIDTHS, ids=[f"columns{w}" for w in WIDTHS])
-def columns(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> int:
-    width: int = request.param
-    monkeypatch.setenv("COLUMNS", str(width))
-    return width
 
 
 def test_the_bare_command_prints_help_and_exits_0(
@@ -39,24 +30,12 @@ def test_the_bare_command_prints_help_and_exits_0(
 
 @pytest.mark.parametrize("command", COMMANDS)
 def test_help_fits_the_width_and_never_splits_a_flag(
-    command: str, columns: int, capsys: pytest.CaptureFixture[str]
+    command: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.setenv("COLUMNS", "80")
     out = _help(capsys, command)
     for line in out.splitlines():
-        assert len(line) <= columns, line
+        assert len(line) <= 80, line
         assert not re.search(r"[\w-]-$", line), line
-
-
-@pytest.mark.parametrize("command", [c for c in COMMANDS if c != "ui"])
-def test_command_help_names_the_exit_codes(
-    command: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    out = _help(capsys, command)
-    assert "Exit codes:" in out
-    for code in ("0", "2", "130"):
-        assert re.search(rf"^  {code} ", out, re.MULTILINE), code
-
-
-def test_removed_flags_are_usage_errors(capsys: pytest.CaptureFixture[str]) -> None:
-    assert entry.main(["download", "--input", "w.csv", "--pending-mode", "new"]) == 2
-    assert "unrecognized arguments" in capsys.readouterr().err

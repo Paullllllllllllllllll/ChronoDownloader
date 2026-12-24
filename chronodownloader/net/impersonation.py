@@ -10,12 +10,6 @@ The swap is invisible downstream: :class:`ImpersonatingSession` is a
 ``requests.Session`` whose responses are genuine ``requests.Response``
 objects reading from the curl body, and every curl_cffi error, which lives in
 a parallel hierarchy, is translated into its requests equivalent.
-
-Copied from ChronoDownloader v1.30.3 ``api/core/network.py`` (lines 633-1114)
-on 19.10.2026. Changed: the curl module is passed in as a
-:class:`CurlBackend`, so the seam catches curl_cffi's own base error instead
-of ``Exception``; no module-level session cache or warning registry; the
-``impersonate`` setting is a profile name or None.
 """
 
 from __future__ import annotations

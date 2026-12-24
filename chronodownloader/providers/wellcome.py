@@ -1,19 +1,13 @@
 """Wellcome Collection: catalogue search and IIIF downloads.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/wellcome.py`` on
-19.10.2026. Catalogue: https://developers.wellcomecollection.org/api/catalogue;
+Catalogue: https://developers.wellcomecollection.org/api/catalogue;
 IIIF: https://developers.wellcomecollection.org/docs/iiif.
 
-Search asks ``/catalogue/v2/works`` with ``include=items,contributors,
-production``. Wellcome used to expose digitised content as ``iiif-image``
-locations pointing at an ``info.json``; live responses now carry
-``iiif-presentation`` manifest URLs instead. Both location types are
-accepted: a manifest is downloaded through the shared IIIF strategy, a list
-of image services as a manifest built from them. Changed: page images are
-capped at 1,024 px on the longer side (:attr:`Capabilities.image_max_px`;
-larger sizes are refused without authentication), the page limit is the
-run's ``max_pages`` (formerly ``max_images``), and the thumbnail bonus file
-is gone.
+The catalogue gives digitised content as ``iiif-presentation`` manifest URLs
+or as ``iiif-image`` locations pointing at an ``info.json``. A manifest is
+downloaded through the shared IIIF strategy, a list of image services as a
+manifest built from them. Page images are capped at :data:`IMAGE_MAX_PX` on
+the longer side.
 
 ``source_id`` is the catalogue work id.
 """
@@ -63,7 +57,7 @@ SEARCH_INCLUDE = "items,contributors,production"
 MAX_PAGE_SIZE = 100
 """The catalogue's ``pageSize`` cap; a larger value answers 400."""
 WORK_NAME = "work"
-"""The staged image-service list of a legacy work (``metadata/work.json``)."""
+"""The staged image-service list of a work without a manifest (``work.json``)."""
 _WORK_PATH = re.compile(r"^/works/([a-z0-9]+)(?:[/?#]|$)", re.IGNORECASE)
 
 

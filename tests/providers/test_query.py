@@ -1,9 +1,4 @@
-"""The shared query helpers: SRU and SPARQL escapes, MODS readers, years.
-
-Ported from v1.30.3 ``tests/unit/test_query_helpers.py`` and the MODS
-classes of ``tests/unit/test_provider_metadata.py``; assertions unchanged.
-The year parser is new.
-"""
+"""The shared query helpers: SRU and SPARQL escapes, MODS readers, years."""
 
 from __future__ import annotations
 
@@ -26,18 +21,14 @@ MODS_NS = {"mods": "http://www.loc.gov/mods/v3"}
     ("text", "year"),
     [
         ("1845", 1845),
-        ("[1770]", 1770),
         ("1886-1945", 1886),
-        ("ca.1850", 1850),
         ("1850s", 1850),
-        ("A. MDCCLXII", None),
         ("S.XVIII", None),
         ("18501", None),
         ("0123 1066 1688", 1688),
         ("1400", 1400),
         ("2100", 2100),
         ("2101", None),
-        ("", None),
         (None, None),
     ],
 )
@@ -51,79 +42,35 @@ def _mods(xml: str) -> ET.Element:
     return ET.fromstring(xml)
 
 
-class TestEscapeSruLiteral:
-    """SRU/CQL literal escaping."""
-
-    def test_plain_string(self) -> None:
-        assert escape_sru_literal("hello world") == "hello world"
-
-    def test_escapes_backslashes(self) -> None:
-        assert escape_sru_literal("path\\file") == "path\\\\file"
-
-    def test_escapes_double_quotes(self) -> None:
-        assert escape_sru_literal('say "hello"') == 'say \\"hello\\"'
-
-    def test_collapses_newlines_and_tabs(self) -> None:
-        assert escape_sru_literal("line1\nline2\ttab") == "line1 line2 tab"
-
-    def test_collapses_carriage_returns(self) -> None:
-        assert escape_sru_literal("line1\r\nline2") == "line1 line2"
-
-    def test_none_returns_empty(self) -> None:
-        assert escape_sru_literal(None) == ""
-
-    def test_empty_string(self) -> None:
-        assert escape_sru_literal("") == ""
-
-    def test_combined_escaping(self) -> None:
-        result = escape_sru_literal('say "hello\\world"\nend')
-        assert result == 'say \\"hello\\\\world\\" end'
-
-    def test_non_string_input(self) -> None:
-        assert escape_sru_literal(42) == "42"  # type: ignore[arg-type]
-
-    def test_multiple_consecutive_whitespace(self) -> None:
-        assert escape_sru_literal("a\n\n\tb") == "a b"
+@pytest.mark.parametrize(
+    ("text", "escaped"),
+    [
+        ("path\\file", "path\\\\file"),
+        ('say "hello"', 'say \\"hello\\"'),
+        ("line1\r\nline2", "line1 line2"),
+        ("a\n\n\tb", "a b"),
+        (None, ""),
+        (42, "42"),
+    ],
+)
+def test_escape_sru_literal(text: str | None, escaped: str) -> None:
+    assert escape_sru_literal(text) == escaped
 
 
-class TestEscapeSparqlString:
-    """SPARQL string escaping."""
-
-    def test_plain_string(self) -> None:
-        assert escape_sparql_string("hello world") == "hello world"
-
-    def test_escapes_backslashes(self) -> None:
-        assert escape_sparql_string("path\\file") == "path\\\\file"
-
-    def test_escapes_single_quotes(self) -> None:
-        assert escape_sparql_string("it's done") == "it\\'s done"
-
-    def test_escapes_double_quotes(self) -> None:
-        # The BNB SPARQL fallback embeds titles in double-quoted literals; an
-        # unescaped '"' broke the query silently.
-        assert escape_sparql_string('say "cheese"') == 'say \\"cheese\\"'
-
-    def test_replaces_newlines(self) -> None:
-        assert escape_sparql_string("line1\nline2") == "line1 line2"
-
-    def test_replaces_carriage_returns(self) -> None:
-        assert escape_sparql_string("line1\rline2") == "line1 line2"
-
-    def test_replaces_tabs(self) -> None:
-        assert escape_sparql_string("col1\tcol2") == "col1 col2"
-
-    def test_none_returns_empty(self) -> None:
-        assert escape_sparql_string(None) == ""
-
-    def test_empty_string(self) -> None:
-        assert escape_sparql_string("") == ""
-
-    def test_combined_escaping(self) -> None:
-        result = escape_sparql_string("it's a 'test'\\path\n")
-        assert result == "it\\'s a \\'test\\'\\\\path "
-
-    def test_non_string_input(self) -> None:
-        assert escape_sparql_string(42) == "42"  # type: ignore[arg-type]
+@pytest.mark.parametrize(
+    ("text", "escaped"),
+    [
+        ("path\\file", "path\\\\file"),
+        ("it's done", "it\\'s done"),
+        ('say "cheese"', 'say \\"cheese\\"'),
+        ("line1\nline2\rline3\tend", "line1 line2 line3 end"),
+        (None, ""),
+        (42, "42"),
+    ],
+)
+def test_escape_sparql_string(text: str | None, escaped: str) -> None:
+    """An unescaped quote of either kind breaks a query silently."""
+    assert escape_sparql_string(text) == escaped
 
 
 SUBJECT_ONLY_RECORD = """

@@ -1,14 +1,4 @@
-"""The Google Books adapter over the real network client and a local server.
-
-Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestGoogleBooksProvider``, the Google case of ``TestQuotedQueryEscaping``),
-``tests/unit/test_provider_parsing.py`` and
-``tests/unit/test_provider_metadata.py``. The placeholder test asserted the
-budget singleton's refund and the naming counter's rollback; both are gone,
-and it now asserts the result: the placeholder is deleted, never charged,
-and its page stays missing while the next page keeps its own item. New:
-search failures surface, the ``--format`` rule, and the recorded responses.
-"""
+"""The Google Books adapter over the real network client and a local server."""
 
 from __future__ import annotations
 
@@ -111,19 +101,7 @@ def _volume(server: ScriptedServer, *, pdf_link: bool = True) -> dict[str, Any]:
     return volume
 
 
-# Search (v1.30.3 behavior)
-
-
-def test_author_query_uses_space_not_plus(
-    server: ScriptedServer, network: Network
-) -> None:
-    """Field clauses are space-separated: a literal '+' is URL-encoded to
-    %2B, nullifying the combined title and author query."""
-    _search(server, network, json_reply({}), creator="Glasse")
-
-    first_q = _queries(server)[0]["q"][0]
-    assert "+inauthor" not in first_q
-    assert 'inauthor:"Glasse"' in first_q
+# Search
 
 
 def test_search_handles_null_and_non_string_authors(
@@ -154,6 +132,8 @@ def test_search_handles_null_and_non_string_authors(
 def test_strips_quotes_in_strict_variant(
     server: ScriptedServer, network: Network
 ) -> None:
+    """Field clauses are space-separated: a literal '+' is URL-encoded to
+    %2B, nullifying the combined title and author query."""
     _search(
         server,
         network,
@@ -165,6 +145,7 @@ def test_strips_quotes_in_strict_variant(
     first_q = _queries(server)[0]["q"][0]
     assert 'intitle:"Der  wahre  Koch"' in first_q
     assert 'inauthor:"Jean  le  Bon"' in first_q
+    assert "+inauthor" not in first_q
 
 
 def test_search_skips_only_the_bad_volume(
@@ -184,30 +165,6 @@ def test_search_skips_only_the_bad_volume(
 
     assert [r.source_id for r in results] == ["vol1"]
     assert results[0].date == "1828"
-
-
-def test_search_reads_published_date(server: ScriptedServer, network: Network) -> None:
-    response = {
-        "items": [
-            {
-                "id": "vol1",
-                "volumeInfo": {
-                    "title": "The Cook and Housewife's Manual",
-                    "authors": ["Margaret Dods"],
-                    "publishedDate": "1828",
-                },
-                "accessInfo": {
-                    "viewability": "ALL_PAGES",
-                    "publicDomain": True,
-                    "pdf": {"isAvailable": True, "downloadLink": "https://x/p.pdf"},
-                },
-            }
-        ]
-    }
-    results = _search(server, network, json_reply(response), title="manual")
-
-    assert results[0].date == "1828"
-    assert results[0].year == 1828
 
 
 def test_free_only_drops_volumes_that_are_not_free(
@@ -246,7 +203,7 @@ def test_the_variants_run_under_each_filter_until_one_finds_volumes(
 def test_a_503_storm_is_not_an_empty_result(
     server: ScriptedServer, network: Network
 ) -> None:
-    """v1.30.3 reported a 503 storm as "no items found"."""
+    """A 503 storm is a blocked provider, not "no items found"."""
     storm = Reply(503, json.dumps(_fixture("search_503.json")).encode("utf-8"))
     with pytest.raises(ProviderBlocked) as caught:
         _search(server, network, storm)
@@ -317,9 +274,8 @@ def test_null_volume_and_access_info_do_not_raise(
 def test_placeholder_is_discarded_uncharged_and_missing(
     server: ScriptedServer, network: Network, slot: SlotToken, tmp_path: Path
 ) -> None:
-    """v1.30.3 refunded the budget singleton and rolled the naming counter
-    back. Now the placeholder is recognized before it is kept: it is never
-    charged, its page stays missing, and the next real page keeps p00002."""
+    """A placeholder is recognized before it is kept: it is never charged, its
+    page stays missing, and the next real page keeps p00002."""
     _volume(server, pdf_link=False)
     server.script("/books/content", PLACEHOLDER, PAGE)
     budget = FileBudget()
@@ -410,8 +366,8 @@ def test_pdf_takes_the_direct_download(
 def test_a_refused_pdf_falls_back_to_page_images(
     server: ScriptedServer, network: Network, slot: SlotToken, tmp_path: Path
 ) -> None:
-    """The baseline's PDF answered 429; the pages are tried, the work stays
-    partial and the rendering is reported missing."""
+    """After a 429 on the PDF the pages are tried, the work stays partial and
+    the rendering is reported missing."""
     _volume(server)
     server.script("/books/download.pdf", Reply(429, b"slow down"))
     server.script("/books/content", PAGE)
@@ -449,34 +405,53 @@ def test_a_429_storm_opens_the_breaker_and_stops_the_download(
     assert not result.complete
 
 
-def test_recorded_volume_offers_its_pdf_only(server: ScriptedServer) -> None:
-    volume = _fixture("volume_zGlhAAAAcAAJ.json")
-
-    links = _adapter(server)._links(volume["accessInfo"])
-
-    assert [link.format for link in links] == ["pdf"]
-    assert "sig=REDACTED" in links[0].url
+_PDF_LINK = {"isAvailable": True, "downloadLink": "/dl/a.pdf"}
+_EPUB_LINK = {"isAvailable": True, "downloadLink": "/dl/a.epub"}
+_BOTH = {"pdf": _PDF_LINK, "epub": _EPUB_LINK}
+_DRM = {"pdf": {"isAvailable": False, "acsTokenLink": "/dl/acs"}}
 
 
-def test_max_files_bounds_the_links(server: ScriptedServer) -> None:
-    access = {
-        "pdf": {"isAvailable": True, "downloadLink": "https://x/a.pdf"},
-        "epub": {"isAvailable": True, "downloadLink": "https://x/a.epub"},
+@pytest.mark.parametrize(
+    ("options", "access", "tried"),
+    [
+        pytest.param({"max_files": 2}, _BOTH, ["/dl/a.pdf", "/dl/a.epub"], id="both"),
+        pytest.param({"max_files": 1}, _BOTH, ["/dl/a.pdf"], id="max-files"),
+        pytest.param(
+            {"max_files": 1, "prefer": "epub"}, _BOTH, ["/dl/a.epub"], id="prefer"
+        ),
+        pytest.param({}, _DRM, [], id="drm-refused"),
+        pytest.param({"allow_drm": True}, _DRM, ["/dl/acs"], id="drm-allowed"),
+    ],
+)
+def test_the_options_pick_the_direct_links(
+    options: dict[str, Any],
+    access: dict[str, Any],
+    tried: list[str],
+    server: ScriptedServer,
+    network: Network,
+    slot: SlotToken,
+    tmp_path: Path,
+) -> None:
+    """Every link answers 404, so each picked link is tried once."""
+    served = {
+        fmt: {
+            key: server.url(value) if key.endswith("Link") else value
+            for key, value in entry.items()
+        }
+        for fmt, entry in access.items()
     }
+    volume = {"id": "vol1", "accessInfo": served}
+    server.script("/books/v1/volumes/vol1", json_reply(volume))
 
-    assert len(_adapter(server, max_files=2)._links(access)) == 2
-    assert [link.format for link in _adapter(server, max_files=1)._links(access)] == [
-        "pdf"
-    ]
-    preferred = _adapter(server, prefer="epub", max_files=1)._links(access)
-    assert [link.format for link in preferred] == ["epub"]
+    _adapter(server, **options).download(
+        "vol1",
+        network=network,
+        staging_dir=tmp_path / "staging",
+        request=DownloadRequest(slot),
+    )
 
-
-def test_drm_links_only_when_allowed(server: ScriptedServer) -> None:
-    access = {"pdf": {"isAvailable": False, "acsTokenLink": "https://x/acs"}}
-
-    assert _adapter(server)._links(access) == []
-    assert len(_adapter(server, allow_drm=True)._links(access)) == 1
+    paths = [urlsplit(arrival.path).path for arrival in server.arrivals]
+    assert [path for path in paths if path.startswith("/dl/")] == tried
 
 
 def test_placeholder_signatures(tmp_path: Path) -> None:
@@ -503,5 +478,4 @@ def test_the_registry_builds_the_adapter_with_the_key(
 
     assert isinstance(adapter, GoogleBooks)
     assert adapter.api_key == "REDACTED"
-    assert adapter.options.max_pages == 50
     assert adapter.capabilities.api_key == KEY

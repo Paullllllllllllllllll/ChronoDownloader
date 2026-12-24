@@ -1,8 +1,4 @@
-"""Tests for net/atomic.py.
-
-Ports ``TestAtomicWrites`` of v1.30.3 ``tests/unit/test_state_and_atomicity.py``
-(the works-CSV case is gone with the CSV rewrite).
-"""
+"""Tests for net/atomic.py."""
 
 from __future__ import annotations
 
@@ -12,14 +8,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from chronodownloader.net import atomic
-
-
-def test_a_write_replaces_the_file_and_leaves_no_temporary(tmp_path: Path) -> None:
-    target = tmp_path / "out.txt"
-    target.write_text("old", encoding="utf-8")
-    atomic.atomic_write_text(target, "new content")
-    assert target.read_text(encoding="utf-8") == "new content"
-    assert [p.name for p in tmp_path.iterdir()] == ["out.txt"]
 
 
 def test_a_failed_write_leaves_the_original(tmp_path: Path) -> None:

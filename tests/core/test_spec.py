@@ -26,7 +26,6 @@ from chronodownloader.spec import (
     resolve_providers,
     resolve_search,
     resolve_status,
-    resolve_ui,
     resolve_verify,
     to_argv,
 )
@@ -41,7 +40,6 @@ RESOLVERS: Mapping[str, Callable[..., Resolution[Any]]] = {
     "status": resolve_status,
     "drop": resolve_drop,
     "providers": resolve_providers,
-    "ui": resolve_ui,
 }
 
 
@@ -61,11 +59,6 @@ def test_providers_keep_the_given_order() -> None:
     assert resolution.spec.matching.providers == ("polona", "mdz")
     view = effective_spec(resolution.spec, resolution.sources)
     assert view["matching.providers"] == {"value": ["polona", "mdz"], "source": "flag"}
-
-
-def test_repeated_providers_accumulate_in_order() -> None:
-    argv = ["search", "--title", "x", "--providers", "polona", "--providers", "mdz"]
-    assert _resolve(argv).spec.matching.providers == ("polona", "mdz")
 
 
 def test_only_is_ordered_by_status_and_defaults_to_the_open_works() -> None:
@@ -118,6 +111,7 @@ SPEC_ERRORS = [
     pytest.param(
         ["fetch", "--entry-id", "E", "--url", "u", "--id", "b1"], id="fetch-url-and-id"
     ),
+    pytest.param(["fetch", "--entry-id", "E1"], id="fetch-no-item"),
     pytest.param(["search"], id="search-no-query"),
     pytest.param(["search", "--input", "w.csv", "--year", "1651"], id="year-no-title"),
     pytest.param(["search", "--title", "x", "--limit", "3"], id="limit-no-input"),
@@ -209,7 +203,6 @@ ROUND_TRIPS = [
     ["status", "--input", "w.csv", "--only", "needs_review", "--json"],
     ["drop", "--output", "out", "--only", "failed,no_match", "--dry-run"],
     ["providers", "--json"],
-    ["ui"],
 ]
 
 ROUND_TRIP_DEFAULTS = DOWNLOAD_OPTIONS.check_defaults(

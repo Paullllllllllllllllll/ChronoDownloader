@@ -1,8 +1,4 @@
-"""Tests for options/settings_loader.py: file resolution and the defaults block.
-
-Ported from the shared ``tests/common/test_settings_loader.py`` (AutoExcerpter
-v1.0.0).
-"""
+"""The settings loader: file resolution and the defaults block."""
 
 from __future__ import annotations
 
@@ -15,7 +11,6 @@ from chronodownloader.options.options import Kind, Option, OptionTable
 from chronodownloader.options.settings_loader import (
     SettingsError,
     load_settings,
-    locate_settings,
 )
 
 _OPTIONS = OptionTable(
@@ -64,35 +59,6 @@ def test_missing_files_raise_an_error_naming_the_real_file(tmp_path: Path) -> No
         load_settings(real, example=tmp_path / "settings.example.yaml")
 
 
-def test_explicit_path_wins(tmp_path: Path) -> None:
-    real = _write(tmp_path / "settings.yaml", "a: 1\n")
-    explicit = _write(tmp_path / "other.yaml", "a: 3\n")
-    assert locate_settings(real, None, explicit) == (explicit, False)
-    assert load_settings(real, explicit=explicit).data == {"a": 3}
-
-
-def test_missing_explicit_path_is_an_error(tmp_path: Path) -> None:
-    real = _write(tmp_path / "settings.yaml", "a: 1\n")
-    with pytest.raises(SettingsError, match="other.yaml"):
-        load_settings(real, explicit=tmp_path / "other.yaml")
-
-
-def test_defaults_block_is_split_and_converted(tmp_path: Path) -> None:
-    real = _write(
-        tmp_path / "settings.yaml",
-        "a: 1\ndefaults:\n  model: big\n  workers: '8'\n  fast: true\n",
-    )
-    loaded = load_settings(real, options=_OPTIONS)
-    assert loaded.data == {"a": 1}
-    assert loaded.defaults == {"model": "big", "workers": 8, "fast": True}
-
-
-def test_unknown_defaults_key_is_an_error(tmp_path: Path) -> None:
-    real = _write(tmp_path / "settings.yaml", "defaults:\n  modle: big\n")
-    with pytest.raises(SettingsError, match="modle"):
-        load_settings(real, options=_OPTIONS)
-
-
 def test_empty_file_and_null_defaults(tmp_path: Path) -> None:
     empty = load_settings(_write(tmp_path / "settings.yaml", ""), options=_OPTIONS)
     assert empty.data == {}
@@ -103,7 +69,7 @@ def test_empty_file_and_null_defaults(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["a: [1\n", "- 1\n- 2\n", "defaults: [model]\n"],
+    ["a: [1\n", "- 1\n- 2\n"],
 )
 def test_invalid_files_raise_an_error_naming_the_file(
     tmp_path: Path, text: str

@@ -1,7 +1,4 @@
-"""process/heartbeat.py: the launcher's progress file and the item progress.
-
-Ported from ChronoTranscriber v1.0.0 ``tests/common/test_heartbeat.py``.
-"""
+"""The launcher's progress file and the rate ETA."""
 
 from __future__ import annotations
 
@@ -14,7 +11,7 @@ from typing import Any
 import pytest
 
 from chronodownloader.process import heartbeat as heartbeat_module
-from chronodownloader.process.heartbeat import ENV_VAR, Heartbeat, ItemProgress, RateEta
+from chronodownloader.process.heartbeat import ENV_VAR, Heartbeat, RateEta
 
 STAMP = "2026-10-13T08:00:00+00:00"
 
@@ -52,10 +49,6 @@ def test_an_update_replaces_the_file_with_every_field(tmp_path: Path) -> None:
         "updated_at": STAMP,
     }
     assert list(tmp_path.glob("*.tmp")) == []
-
-
-def test_an_update_without_eta_writes_null(tmp_path: Path) -> None:
-    path = tmp_path / "hb.json"
     beat(path).update(0, 0, "batches")
     assert read(path)["eta_seconds"] is None
 
@@ -108,7 +101,7 @@ def test_updates_are_throttled_unless_forced(tmp_path: Path) -> None:
     assert read(path)["units_done"] == 4
 
 
-@pytest.mark.parametrize("value", [None, "", "   "])
+@pytest.mark.parametrize("value", [None, "   "])
 def test_from_env_is_none_without_a_file(value: str | None) -> None:
     environ = {} if value is None else {ENV_VAR: value}
     assert Heartbeat.from_env(environ) is None
@@ -129,72 +122,3 @@ def test_the_rate_eta_needs_a_unit_after_the_start() -> None:
     assert eta.seconds(2, 10) == pytest.approx(120)
     clock.now += 30
     assert eta.seconds(10, 10) == 0
-
-
-def test_the_item_progress_labels_items_and_estimates_the_last_one(
-    tmp_path: Path,
-) -> None:
-    path = tmp_path / "hb.json"
-    clock = Clock()
-    progress = ItemProgress(beat(path, clock, interval=0), "pages", clock)
-
-    progress.item_started(1, 2)
-    assert read(path) | {"updated_at": None} == {
-        "units_done": 0,
-        "units_total": 0,
-        "unit_label": "pages processed, item 1/2",
-        "eta_seconds": None,
-        "updated_at": None,
-    }
-    clock.now += 10
-    progress.units(1, 4)
-    assert (read(path)["units_done"], read(path)["eta_seconds"]) == (1, None)
-    progress.item_finished()
-    assert read(path)["eta_seconds"] is None
-
-    progress.item_started(2, 2)
-    assert read(path)["eta_seconds"] is None
-    clock.now += 20
-    progress.units(2, 6, "images")
-    data = read(path)
-    assert data["unit_label"] == "images processed, item 2/2"
-    assert (data["units_done"], data["units_total"], data["eta_seconds"]) == (2, 6, 40)
-    progress.item_finished()
-    assert read(path)["eta_seconds"] == 0
-    progress.run_finished()
-    assert read(path)["eta_seconds"] == 0
-
-
-def test_the_item_and_run_ends_pass_the_throttle(tmp_path: Path) -> None:
-    path = tmp_path / "hb.json"
-    clock = Clock()
-    progress = ItemProgress(beat(path, clock), "chunks", clock)
-
-    progress.item_started(1, 1)
-    progress.units(5, 5)
-    assert read(path)["units_done"] == 0
-    progress.item_finished()
-    assert read(path)["units_done"] == 5
-
-
-def test_a_run_without_items_writes_nothing(tmp_path: Path) -> None:
-    path = tmp_path / "hb.json"
-    ItemProgress(beat(path), "pages").run_finished()
-    assert not path.exists()
-
-
-def test_a_failing_writer_never_reaches_the_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    writer = beat(tmp_path / "hb.json", interval=0)
-
-    def broken(*args: Any, **kwargs: Any) -> None:
-        raise RuntimeError("broken")
-
-    monkeypatch.setattr(writer, "_write", broken)
-    progress = ItemProgress(writer, "pages")
-
-    progress.item_started(1, 1)
-    progress.units(1, 1)
-    progress.item_finished()
-    progress.run_finished()

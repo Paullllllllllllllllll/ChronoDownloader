@@ -1,9 +1,7 @@
 """Visual Library platforms (e-rara, e-manuscripta): SRU search, IIIF downloads.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/e_rara.py`` on
-19.10.2026. Changed: an answer that is not XML raises
-:class:`InvalidResponse` instead of yielding no results, and the platform's
-site is a class attribute, since both libraries run the same software.
+Both libraries run the same software, so an adapter names only its key, its
+site and its hosts.
 """
 
 from __future__ import annotations

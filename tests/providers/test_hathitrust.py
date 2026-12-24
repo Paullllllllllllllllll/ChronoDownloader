@@ -1,11 +1,7 @@
 """HathiTrust: identifier lookups in the Bibliographic API; metadata only.
 
 Lookups go through the real :class:`~chronodownloader.net.Network` and the
-real coordination database to a local server that stands in for the
-catalog. Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestHathiTrustProvider`` and the HathiTrust download cases) and
-``tests/unit/test_provider_parsing.py``
-(``test_hathitrust_untitled_bib_record_gets_empty_title``).
+real coordination database to a local server that stands in for the catalog.
 """
 
 from __future__ import annotations
@@ -24,7 +20,6 @@ from chronodownloader.providers.base import (
     DownloadRequest,
     ProviderBlocked,
     SearchQuery,
-    SearchRecord,
     UnsupportedCapability,
 )
 from chronodownloader.providers.hathitrust import (
@@ -34,7 +29,6 @@ from chronodownloader.providers.hathitrust import (
     parse_bib_response,
     parse_identifiers,
 )
-from chronodownloader.providers.registry import Registry
 from chronodownloader.settings import Settings
 from tests.iiif.support import json_reply
 from tests.net.support import Reply, ScriptedServer, settings_with
@@ -66,7 +60,7 @@ def _provider(server: ScriptedServer) -> HathiTrust:
     return HathiTrust(server.url(BIB))
 
 
-# v1.30.3 TestHathiTrustProvider and parsing
+# Search by identifier
 
 
 def test_search_extracts_htid_from_top_level_items(
@@ -136,10 +130,10 @@ def test_malformed_records_are_skipped() -> None:
     assert parse_bib_response({"records": []}, 3) == []
 
 
-# The recorded response (live, 19.10.2026)
+# The recorded live response
 
 
-def test_the_live_fixture_parses_into_the_baseline_record() -> None:
+def test_the_live_fixture_parses_into_its_record() -> None:
     (record,) = parse_bib_response(_fixture("oclc_21726609.json"), 5)
     assert record.provider == KEY
     assert record.source_id == HTID
@@ -244,36 +238,7 @@ def test_a_failed_lookup_raises_instead_of_returning_nothing(
     assert excinfo.value.cause == "transient"
 
 
-# Metadata only (v1.30.3 download cases; plan phase 3)
-
-
-def test_hathitrust_is_declared_metadata_only() -> None:
-    provider = Registry(Settings()).get(KEY)
-    assert isinstance(provider, HathiTrust)
-    assert provider.capabilities.downloads is False
-    assert provider.capabilities.iiif is False
-
-
-def test_hathitrust_download_without_api_key_is_unsupported(
-    server: ScriptedServer,
-    hathi_network: Network,
-    hathi_slot: SlotToken,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """BUG-1: no page image downloaded is never a completed work; the
-    adapter now declares downloads unsupported instead of returning False."""
-    monkeypatch.delenv("HATHI_API_KEY", raising=False)
-    record = SearchRecord(KEY, "abc", "Kochbuch", raw={"htid": "abc", "bib": {"x": 1}})
-    with pytest.raises(UnsupportedCapability) as excinfo:
-        hathitrust.build(Settings()).download(
-            record,
-            network=hathi_network,
-            staging_dir=tmp_path / "staging",
-            request=DownloadRequest(hathi_slot),
-        )
-    assert excinfo.value.capability == "download"
-    assert not (tmp_path / "staging").exists()
+# Metadata only
 
 
 def test_hathitrust_download_with_api_key_fires_no_request(
@@ -283,11 +248,10 @@ def test_hathitrust_download_with_api_key_fires_no_request(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The old Data-API branch matched no real htd endpoint.
+    """No page image downloaded is never a completed work.
 
-    Page bytes are served only by the OAuth 1.0a-signed Data API, so with a
-    key set the adapter stays metadata-only rather than issuing a request
-    that can never succeed.
+    Page bytes are served only by the OAuth 1.0a-signed Data API, so even with
+    a key set the adapter stays metadata-only and sends nothing.
     """
     monkeypatch.setenv("HATHI_API_KEY", "KEY")
     provider = hathitrust.build(Settings())
@@ -302,8 +266,4 @@ def test_hathitrust_download_with_api_key_fires_no_request(
         provider.pages("abc", network=hathi_network, first_n=3, max_px=800)
     assert excinfo.value.capability == "pages"
     assert server.arrivals == []
-
-
-def test_hathitrust_module_has_no_data_api_constant() -> None:
-    """The doomed endpoint constant is gone, not merely unused."""
-    assert not hasattr(hathitrust, "DATA_API_URL")
+    assert not (tmp_path / "staging").exists()

@@ -190,7 +190,7 @@ def _unstored(root: Path | None) -> set[str]:
 
 
 REOPENED = ("complete", "no_match", "needs_review")
-"""The statuses ``--research`` reopens (decision D7)."""
+"""The statuses ``--research`` reopens."""
 
 BLOCKED = "blocked"
 UNFINISHED = (NEW, "partial", "failed", "deferred")

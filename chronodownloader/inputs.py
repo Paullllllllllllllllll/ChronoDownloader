@@ -3,10 +3,10 @@
 Columns. ``entry_id`` and ``title`` are required; ``creator``, ``year``,
 ``place``, ``publisher``, ``language``, ``edition`` and ``link`` are
 optional. ``short_title`` stands for ``title`` and ``main_author`` for
-``creator`` (v1.30.3 names); where a row has both, the canonical column wins
-and the alias fills it only when it is empty. Header names are compared
-without surrounding spaces and case. Other columns are ignored and named in
-a warning, which the caller reports; this module never prints.
+``creator``; where a row has both, the canonical column wins and the alias
+fills it only when it is empty. Header names are compared without surrounding
+spaces and case. Other columns are ignored and named in a warning, which the
+caller reports; this module never prints.
 
 Values are stripped; an empty cell is None. Every row needs an entry id and
 a title, and no entry id may repeat. The file is read as UTF-8 (a byte

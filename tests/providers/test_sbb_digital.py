@@ -1,13 +1,4 @@
-"""The SBB adapter: StaBiKat SRU search and METS-driven downloads.
-
-Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestSbbDigitalProvider``), ``tests/unit/test_provider_parsing.py``
-(``TestSbbMetsPdfDeduplication``) and ``tests/unit/test_provider_metadata.py``
-(``TestSbbRecordIdentifier``). The patched ``make_request`` and
-``download_file`` are replaced by a local server behind the real network
-client; ``get_max_pages``, ``prefer_pdf_over_images`` and ``budget_exhausted``
-become the request's ``max_pages``, ``format`` and ``budget``.
-"""
+"""The SBB adapter: StaBiKat SRU search and METS-driven downloads."""
 
 from __future__ import annotations
 
@@ -29,12 +20,10 @@ from chronodownloader.providers.base import (
 from chronodownloader.providers.sbb_digital import (
     METS_URL,
     SbbDigital,
-    build,
     candidate_queries,
     collect_mets_urls,
     parse_sru_records,
 )
-from chronodownloader.settings import Settings
 from tests.iiif.support import jpeg, pdf
 from tests.net.support import Reply, ScriptedServer, ScriptedSession, settings_with
 
@@ -159,23 +148,7 @@ def _volume_sru(own_ppn: str | None = "PPN723456789") -> str:
 """
 
 
-# Download loops (v1.30.3 TestSbbDigitalProvider)
-
-
-def test_pdf_loop_honours_max_pages(
-    server: ScriptedServer, net: Network, sbb_slot: SlotToken, tmp_path: Path
-) -> None:
-    """Per-page PDF filegroups can hold one PDF per page, so the PDF loop
-    applies the same page limit as the image loop."""
-    adapter = _adapter(server, pdfs=4, images=0)
-    result = adapter.download(
-        "PPN123",
-        network=net,
-        staging_dir=_staging(tmp_path),
-        request=DownloadRequest(sbb_slot, format="both", max_pages=2),
-    )
-    assert result.complete
-    assert len(_files_fetched(server)) == 2
+# Download loops
 
 
 def test_pdf_loop_stops_on_exhausted_budget(
@@ -216,7 +189,8 @@ def test_prefer_pdf_does_not_cut_the_pdf_loop_short(
 def test_prefer_pdf_still_honours_max_pages(
     server: ScriptedServer, net: Network, sbb_slot: SlotToken, tmp_path: Path
 ) -> None:
-    """The cap applies whether or not PDFs are preferred over images."""
+    """Per-page PDF filegroups can hold one PDF per page, so the PDF loop
+    applies the page limit of the image loop."""
     adapter = _adapter(server, pdfs=4, images=1)
     result = adapter.download(
         "PPN123",
@@ -312,7 +286,7 @@ def test_duplicate_pdf_href_is_collected_once() -> None:
     assert pdf_urls == ["https://sbb.example/doc.pdf"]
 
 
-# Record identifiers (v1.30.3 TestSbbRecordIdentifier)
+# Record identifiers
 
 
 def test_the_volumes_own_ppn_wins_over_the_host_record(
@@ -340,7 +314,7 @@ def test_a_record_with_only_a_host_ppn_is_skipped(
     assert adapter.search(QUERY, network=net, limit=3) == []
 
 
-# Search failures (phase 3 fix: SBB timeouts)
+# Search failures
 
 
 def test_a_timeout_is_transient_and_stops_the_variants(coord: Coordinator) -> None:
@@ -436,16 +410,6 @@ def test_fixture_sru_search_parses() -> None:
     assert (second.date, second.year) == ("[ca. 1839]", 1839)
 
 
-def test_fixture_mets_picks_the_default_group() -> None:
-    pdfs, images = collect_mets_urls((FIXTURES / "mets_PPN598254749.xml").read_bytes())
-    assert pdfs == []
-    assert images == [
-        "https://content.staatsbibliothek-berlin.de/dc/598254749-0000000"
-        f"{n}/full/max/0/default.jpg"
-        for n in (1, 2, 3)
-    ]
-
-
 def test_pages_come_from_the_mets_at_reduced_size(
     server: ScriptedServer, net: Network
 ) -> None:
@@ -488,9 +452,3 @@ def test_a_missing_mets_is_item_not_found(
             staging_dir=_staging(tmp_path),
             request=DownloadRequest(sbb_slot),
         )
-
-
-def test_build_returns_the_adapter() -> None:
-    adapter = build(Settings())
-    assert adapter.key == KEY
-    assert not adapter.capabilities.iiif

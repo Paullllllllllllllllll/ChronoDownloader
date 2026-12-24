@@ -18,7 +18,7 @@ import pytest
 from chronodownloader import __main__ as entry
 from chronodownloader import run as core
 from chronodownloader.coord import Coordinator, Holder
-from chronodownloader.output.store import read_files, read_work_status
+from chronodownloader.output.store import read_work_status
 from chronodownloader.settings import PROVIDER_KEYS, Settings
 from tests.run.support import (
     FakeProvider,
@@ -28,6 +28,7 @@ from tests.run.support import (
     wiring,
     write_csv,
 )
+from tests.support.database import read_files
 
 
 @pytest.fixture

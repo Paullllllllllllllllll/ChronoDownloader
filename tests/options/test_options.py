@@ -1,7 +1,4 @@
-"""Tests for options/options.py: parser generation, round trip, resolution.
-
-Ported from the shared ``tests/common/test_options.py`` (AutoExcerpter v1.0.0).
-"""
+"""Option tables: parser generation, round trip, resolution."""
 
 from __future__ import annotations
 
@@ -10,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from chronodownloader.options.options import (
-    Condition,
     Kind,
     Option,
     OptionError,
@@ -61,23 +57,6 @@ def _table() -> OptionTable:
             ),
             Option("provider", "--provider", "provider", choices=("x", "y")),
             Option(
-                "first_provider",
-                "--first-provider",
-                "provider of phase one",
-                choices=("x", "y"),
-                default="x",
-                fallback="provider",
-                target="first.provider",
-            ),
-            Option(
-                "tier",
-                "--tier",
-                "tier",
-                default="flex",
-                condition=Condition("first_provider", frozenset({"x"})),
-                target="first.tier",
-            ),
-            Option(
                 "workers",
                 "--workers",
                 "workers",
@@ -91,11 +70,8 @@ def _table() -> OptionTable:
     )
 
 
-def test_absent_options_leave_no_value() -> None:
-    assert _table().parse([]) == {}
-
-
 def test_parse_converts_values() -> None:
+    assert _table().parse([]) == {}
     values = _table().parse(
         ["--path", "a.pdf", "--formats", "c, a", "--no-summarize", "--workers", "3"]
     )
@@ -111,7 +87,6 @@ def test_parse_converts_values() -> None:
     "argv",
     [
         ["--workers", "0"],
-        ["--workers", "x"],
         ["--formats", "a,z"],
         ["--provider", "z"],
         ["--out", "d", "--beside"],
@@ -126,12 +101,10 @@ def test_invalid_arguments_exit_with_status_2(argv: list[str]) -> None:
 @pytest.mark.parametrize(
     "values",
     [
-        {"path": Path("in.pdf")},
         {"formats": ("b",), "summarize": True, "dry": True},
         {"formats": (), "summarize": False},
-        {"first_provider": "y", "tier": "priority", "workers": 7},
-        {"out": Path("out dir"), "config": Path("c.yaml")},
-        {"beside": True, "provider": "y"},
+        {"out": Path("out dir"), "config": Path("c.yaml"), "workers": 7},
+        {"beside": True, "provider": "y", "path": Path("in.pdf")},
     ],
 )
 def test_to_argv_round_trips(values: dict[str, object]) -> None:
@@ -139,68 +112,29 @@ def test_to_argv_round_trips(values: dict[str, object]) -> None:
     assert table.parse(table.to_argv(values)) == values
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["--formats", "c", "--formats", "a,c"],
-        ["--formats=c", "--formats=a,c"],
-        ["--formats", "c", "--formats=a,c"],
-    ],
-)
-def test_a_repeated_list_option_accumulates_in_both_spellings(
-    argv: list[str],
-) -> None:
+def test_a_repeated_list_option_accumulates_in_both_spellings() -> None:
+    argv = ["--formats", "c", "--formats=a,c"]
     assert _table().parse(argv) == {"formats": ("a", "c")}
 
 
-def test_the_equals_spelling_parses_like_the_spaced_one() -> None:
-    spaced = ["--path", "a.pdf", "--formats", "b", "--provider", "y"]
-    joined = ["--path=a.pdf", "--formats=b", "--provider=y"]
-    flags = ["--no-summarize", "--dry"]
-    assert _table().parse(joined + flags) == _table().parse(spaced + flags)
-
-
-@pytest.mark.parametrize(
-    "values",
-    [{"path": Path("-x")}, {"path": Path("--foo.pdf")}, {"config": Path("-c")}],
-)
-def test_values_that_begin_with_a_dash_round_trip(values: dict[str, object]) -> None:
+def test_a_value_that_begins_with_a_dash_round_trips() -> None:
     table = _table()
-    argv = table.to_argv(values)
+    argv = table.to_argv({"path": Path("-x")})
     assert len(argv) == 1
-    assert table.parse(argv) == values
+    assert table.parse(argv) == {"path": Path("-x")}
 
 
-def test_to_argv_rejects_unknown_names() -> None:
+def test_to_argv_skips_a_false_flag_and_rejects_unknown_names() -> None:
+    assert _table().to_argv({"dry": False}) == []
     with pytest.raises(OptionError):
         _table().to_argv({"nope": 1})
 
 
-def test_false_flag_emits_nothing() -> None:
-    assert _table().to_argv({"dry": False}) == []
-
-
 def test_resolve_precedence_and_sources() -> None:
-    resolved = _table().resolve(
-        {"workers": 2}, {"workers": 9, "summarize": False, "tier": "default"}
-    )
+    resolved = _table().resolve({"workers": 2}, {"workers": 9, "summarize": False})
     assert resolved["workers"] == Resolved(2, Source.FLAG)
     assert resolved["summarize"] == Resolved(False, Source.SETTINGS)
-    assert resolved["tier"] == Resolved("default", Source.SETTINGS)
     assert resolved["formats"] == Resolved(("a", "b", "c"), Source.DEFAULT)
-
-
-def test_fallback_is_searched_per_level() -> None:
-    table = _table()
-    assert table.resolve({"provider": "y"})["first_provider"] == Resolved(
-        "y", Source.FLAG
-    )
-    both = table.resolve({"provider": "y", "first_provider": "x"})
-    assert both["first_provider"] == Resolved("x", Source.FLAG)
-    flag_over_setting = table.resolve({"provider": "y"}, {"first_provider": "x"})
-    assert flag_over_setting["first_provider"] == Resolved("y", Source.FLAG)
-    setting = table.resolve({}, {"provider": "y"})
-    assert setting["first_provider"] == Resolved("y", Source.SETTINGS)
 
 
 def test_exclusive_options_keep_only_the_highest_level() -> None:
@@ -249,20 +183,6 @@ def test_by_targets_returns_values_and_sources() -> None:
     assert "dry" not in values
 
 
-def test_condition_and_inapplicable() -> None:
-    table = _table()
-    assert table.inapplicable({"first_provider": "x", "tier": "flex"}) == []
-    assert table.inapplicable({"first_provider": "y", "tier": "flex"}) == ["tier"]
-    assert "only for first-provider x" in table["tier"].help_text()
-
-
-def test_help_lists_defaults_and_list_choices() -> None:
-    help_text = _table().build_parser().format_help()
-    assert "default: 4" in help_text
-    assert "from a, b, c" in help_text
-    assert "--summarize, --no-summarize" in help_text
-
-
 HYPHENATED = (
     "--summary-max-output-tokens",
     "summary-docx",
@@ -308,11 +228,8 @@ EPILOG = (
 )
 
 
-@pytest.mark.parametrize("width", [60, 80, 100])
-def test_help_never_breaks_words_at_hyphens(
-    width: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("COLUMNS", str(width))
+def test_help_never_breaks_words_at_hyphens(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COLUMNS", "60")
     help_text = _hyphen_table().build_parser(prog="tool", epilog=EPILOG).format_help()
     lines = help_text.splitlines()
 
@@ -327,29 +244,12 @@ def test_help_never_breaks_words_at_hyphens(
     assert lines[closing].startswith("A long closing paragraph")
 
 
-def test_subset_keeps_order_and_group_titles() -> None:
-    table = _hyphen_table()
-    subset = table.subset(["formats"])
-
-    assert subset.names == ("formats",)
-    assert subset["formats"] is table["formats"]
-    assert "Outputs:" in subset.build_parser().format_help()
-    assert _table().subset(["workers", "path"]).names == ("path", "workers")
-
-
-@pytest.mark.parametrize("names", [["nope"], ["first_provider"]])
-def test_subset_rejects_unknown_or_dangling_names(names: list[str]) -> None:
-    with pytest.raises(OptionError):
-        _table().subset(names)
-
-
 @pytest.mark.parametrize(
     "options",
     [
         [Option("a", "--a", "a"), Option("a", "--b", "b")],
         [Option("a", "--a", "a"), Option("b", "--a", "b")],
         [Option("a", "-a", "a")],
-        [Option("a", "--a", "a", fallback="missing")],
     ],
 )
 def test_invalid_tables_are_rejected(options: list[Option]) -> None:

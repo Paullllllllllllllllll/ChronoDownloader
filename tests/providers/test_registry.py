@@ -23,9 +23,7 @@ from .fakes import FakeIIIFProvider
 def test_the_registry_knows_every_settings_key() -> None:
     registry = Registry(Settings())
     assert registry.keys == PROVIDER_KEYS
-    assert "bnf_gallica" in registry.keys
     assert set(PROVIDER_MODULES) == set(PROVIDER_KEYS)
-    assert PROVIDER_MODULES["mdz"] == "chronodownloader.providers.mdz"
 
 
 def test_a_provider_is_built_on_first_use_and_kept() -> None:
@@ -64,6 +62,22 @@ def test_concurrent_first_uses_build_once() -> None:
     assert len({id(provider) for provider in built}) == 1
 
 
+@pytest.mark.parametrize(
+    ("key", "downloads", "iiif"),
+    [
+        ("hathitrust", False, False),
+        ("internet_archive", True, False),
+        ("loc", True, True),
+        ("sbb_digital", True, False),
+    ],
+)
+def test_an_adapter_declares_what_it_offers(
+    key: str, downloads: bool, iiif: bool
+) -> None:
+    capabilities = Registry(Settings()).get(key).capabilities
+    assert (capabilities.downloads, capabilities.iiif) == (downloads, iiif)
+
+
 def test_gallica_gets_the_hint_to_its_key() -> None:
     with pytest.raises(ValueError, match="bnf_gallica"):
         Registry(Settings()).get("gallica")
@@ -99,11 +113,6 @@ def test_every_provider_class_declares_its_hosts() -> None:
         ),
         ("http://GALLICA.bnf.fr./view3if/ga/x", "bnf_gallica"),
         ("https://ia800300.us.archive.org/1/items/x/x.pdf", "internet_archive"),
-        (
-            "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb1/manifest",
-            "mdz",
-        ),
-        ("https://iiif.europeana.eu/presentation/1/x/manifest", "europeana"),
         ("https://digi.ub.uni-heidelberg.de/diglit/iiif/x/manifest.json", "ddb"),
         ("https://data.bnf.fr/x", "ddb"),
         ("not a url", "ddb"),

@@ -1,15 +1,10 @@
 """Europeana: Search API records, downloads through the IIIF manifest.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/europeana.py`` on
-19.10.2026. Kept: the query ``title:"..." AND who:"..."`` with embedded
-double quotes stripped, three times the limit requested so that records with
-a manifest are among them, the manifest discovery (``hasView``, ``object``,
-else the Manifest API URL built from the record id), the API key (``wskey``)
-added only to Europeana's own manifest host and only at fetch time, and the
-Record API fallback to ``edmIsShownBy`` and ``edmPreview``. Changed: a
-failed request raises instead of returning no results; a missing key raises
-:class:`~.base.MissingApiKey`; the Record API fallback stages a preview
-that never completes the work.
+A search requests three times the limit, so that records with a manifest are
+among the results. The manifest is found in ``hasView`` or ``object``, else
+its Manifest API URL is built from the record id. The API key (``wskey``) is
+added only to Europeana's own manifest host and only at fetch time. The
+Record API fallback stages a preview, which never completes the work.
 
 Many records are served by the contributing library: the page images of a
 Gallica-backed record come from ``gallica.bnf.fr``. The shared download

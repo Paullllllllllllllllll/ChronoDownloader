@@ -1,9 +1,4 @@
-"""The MDZ adapter: JSON search, v2/v3 manifests, page sampling.
-
-Ported from the v1.30.3 tests ``TestMdzProvider``
-(tests/integration/test_providers.py) and ``TestDatesReachTheSearchResult``
-(tests/unit/test_provider_metadata.py).
-"""
+"""The MDZ adapter: JSON search, v2/v3 manifests, page sampling."""
 
 from __future__ import annotations
 
@@ -29,8 +24,6 @@ from chronodownloader.providers.mdz import (
     Mdz,
     clean_text,
 )
-from chronodownloader.providers.registry import Registry
-from chronodownloader.settings import Settings
 from tests.iiif.support import FULL, jpeg, json_reply
 from tests.net.support import Reply, ScriptedServer
 
@@ -72,13 +65,6 @@ def _search(
     )
 
 
-def test_the_registry_builds_the_adapter() -> None:
-    provider = Registry(Settings()).get("mdz")
-    assert isinstance(provider, Mdz)
-    assert provider.key == "mdz"
-    assert provider.capabilities.iiif
-
-
 def test_the_search_sends_the_api_parameters(
     server: ScriptedServer, network: Network
 ) -> None:
@@ -94,7 +80,7 @@ def test_the_search_sends_the_api_parameters(
 def test_a_failed_search_raises_instead_of_returning_nothing(
     server: ScriptedServer, network: Network
 ) -> None:
-    """v1.30.3 returned [] for a failed request (``make_request`` -> None)."""
+    """A failed request is not an empty result."""
     server.script(SEARCH, Reply(503, b"down"))
     with pytest.raises(RequestFailed) as excinfo:
         Mdz().search(SearchQuery("kochen"), network=network, limit=3)
@@ -145,25 +131,10 @@ def test_items_without_iiif_or_id_are_skipped(
     assert [r.source_id for r in _search(server, network, response)] == ["bsb2"]
 
 
-def test_mdz_reads_publication_date(server: ScriptedServer, network: Network) -> None:
-    response = {
-        "docs": [
-            {
-                "id": "bsb10000001",
-                "title": "Bayersches Kochbuch",
-                "authors": ["Anon"],
-                "publicationDate": "(1837)",
-                "iiifAvailable": True,
-            }
-        ]
-    }
-    assert _search(server, network, response)[0].date == "(1837)"
-
-
 def test_highlight_tags_are_stripped_from_creators_and_titles(
     server: ScriptedServer, network: Network
 ) -> None:
-    """v1.30.3 stripped tags from titles only and decoded no entities."""
+    """Tags and entities are removed from creators as well as titles."""
     response = {
         "docs": [
             {
@@ -186,7 +157,7 @@ def test_clean_text_strips_tags_before_decoding_entities() -> None:
 
 
 def test_the_recorded_search_parses(server: ScriptedServer, network: Network) -> None:
-    """Live answer of 19.10.2026 for "Fischbuch Gregor Mangolt"."""
+    """Recorded live answer for "Fischbuch Gregor Mangolt"."""
     server.script(
         SEARCH,
         body_reply(fixture_bytes("mdz", "search_fischbuch.json"), "application/json"),

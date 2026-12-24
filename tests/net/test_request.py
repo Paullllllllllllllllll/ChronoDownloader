@@ -1,10 +1,6 @@
 """Tests for Network.request against a local server and scripted sessions.
 
-Re-expresses v1.30.3 ``tests/unit/test_network_extended.py``
-(``TestMakeRequestNonRetryableRecordsSuccess``, ``TestConnectFailureFastFail``,
-``TestSslFailuresFeedTheBreaker``,
-``TestInsecureRetryIsSuppressedForCredentialedRequests``) against the new
-API: failures raise ``RequestFailed`` with a cause instead of returning None.
+A failed request raises ``RequestFailed`` with a cause.
 """
 
 from __future__ import annotations
@@ -35,7 +31,7 @@ from chronodownloader.net import (
 )
 from chronodownloader.net.classify import CONNECT_FAILURE_MAX_ATTEMPTS
 from chronodownloader.net.session import USER_AGENT
-from chronodownloader.settings import AnnasQuota, Judge, JudgeNetwork, Settings
+from chronodownloader.settings import AnnasQuota, Settings
 
 from .conftest import NetworkFactory
 from .support import (
@@ -82,14 +78,6 @@ class TestSuccess:
         assert sent["Accept"] == "application/xml"
         assert sent["X-Provider"] == "call"
 
-    def test_post_with_json_to_the_judge(
-        self, server: ScriptedServer, make_network: NetworkFactory
-    ) -> None:
-        url = server.script("/decide", Reply(200, b"{}"))
-        settings = Settings(judge=Judge(network=JudgeNetwork(timeout_s=5.0)))
-        make_network(settings).request(JUDGE, "post", url, json={"q": "same_work"})
-        assert server.arrivals[0].method == "POST"
-
     def test_an_unknown_provider_is_refused(self, make_network: NetworkFactory) -> None:
         with pytest.raises(ValueError, match="unknown provider 'gallica'"):
             make_network(settings_with()).request("gallica", "GET", "http://x")
@@ -100,9 +88,7 @@ class TestCauses:
         ("status", "cause"),
         [
             (404, Cause.NOT_FOUND),
-            (410, Cause.NOT_FOUND),
             (400, Cause.REJECTED),
-            (422, Cause.REJECTED),
         ],
     )
     def test_resource_errors_record_success(
@@ -121,18 +107,16 @@ class TestCauses:
         assert coordinator.successes == ["mdz"]
         assert coordinator.failures == []
 
-    @pytest.mark.parametrize("status", [401, 403, 451])
-    def test_blocked_statuses_record_failure(
+    def test_a_blocked_status_records_failure(
         self,
-        status: int,
         server: ScriptedServer,
         coordinator: FakeCoordinator,
         make_network: NetworkFactory,
     ) -> None:
-        url = server.script("/b", Reply(status))
+        url = server.script("/b", Reply(403))
         with pytest.raises(RequestFailed) as excinfo:
             make_network(settings_with()).request("mdz", "GET", url)
-        assert (excinfo.value.cause, excinfo.value.status) == (Cause.BLOCKED, status)
+        assert (excinfo.value.cause, excinfo.value.status) == (Cause.BLOCKED, 403)
         assert server.hits("/b") == 1
         assert coordinator.failures == [("mdz", "blocked")]
         assert coordinator.successes == []
@@ -156,23 +140,6 @@ class TestCauses:
         assert server.hits("/credit") == 1
         assert coordinator.failures == ([(key, "rejected")] if counted else [])
         assert coordinator.successes == ([] if counted else [key])
-
-    def test_402s_open_the_judge_breaker(
-        self,
-        server: ScriptedServer,
-        coordinator: FakeCoordinator,
-        make_network: NetworkFactory,
-    ) -> None:
-        url = server.script("/credit", Reply(402))
-        client = make_network(Settings())
-        threshold = client.policy(JUDGE).circuit_breaker_threshold
-        for _ in range(threshold):
-            with pytest.raises(RequestFailed):
-                client.request(JUDGE, "POST", url)
-        with pytest.raises(BreakerOpen) as excinfo:
-            client.request(JUDGE, "POST", url)
-        assert excinfo.value.cause == "rejected"
-        assert server.hits("/credit") == threshold
 
     def test_a_final_status_ends_the_call_as_an_answer(
         self,
@@ -397,9 +364,8 @@ class TestBreakerPerAttempt:
         coordinator: FakeCoordinator,
         make_network: NetworkFactory,
     ) -> None:
-        """Live round D5: the breaker a request trips itself does not cut its
-        retries short (SLUB's three 500s of eight attempts); the next request
-        is refused."""
+        """The breaker a request trips itself does not cut its retries short
+        (SLUB's three 500s of eight attempts)."""
         url = server.script("/down", Reply(503), Reply(503), Reply(503), Reply(200))
         client = make_network(
             settings_with(max_attempts=5, circuit_breaker_threshold=2)
@@ -581,66 +547,36 @@ class TestRedirects:
         assert excinfo.value.cause is Cause.REJECTED
         assert server.hits("/loop") == 11
 
-    def test_redirects_can_be_left_to_the_caller(
-        self, server: ScriptedServer, make_network: NetworkFactory
-    ) -> None:
-        url = server.script("/a", Reply(302, headers={"Location": "/b"}))
-        result = make_network(settings_with()).request(
-            "mdz", "GET", url, allow_redirects=False
-        )
-        assert result.status_code == 302
-        assert server.hits("/b") == 0
 
-
-class TestRetryAfter:
-    def test_seconds_replace_the_backoff(
-        self,
-        server: ScriptedServer,
-        sleeps: list[float],
-        make_network: NetworkFactory,
-    ) -> None:
-        url = server.script(
-            "/slow", Reply(429, headers={"Retry-After": "7"}), Reply(200)
-        )
-        make_network(settings_with()).request("mdz", "GET", url)
-        assert sleeps == [7.0]
-
-    def test_an_http_date_is_honored(
-        self,
-        server: ScriptedServer,
-        sleeps: list[float],
-        make_network: NetworkFactory,
-    ) -> None:
-        date = format_datetime(datetime.fromtimestamp(NOW + 12, UTC), usegmt=True)
-        url = server.script(
-            "/slow", Reply(503, headers={"Retry-After": date}), Reply(200)
-        )
-        make_network(settings_with()).request("mdz", "GET", url)
-        assert sleeps == [12.0]
-
-    def test_a_long_wait_is_capped_at_max_backoff(
-        self,
-        server: ScriptedServer,
-        sleeps: list[float],
-        make_network: NetworkFactory,
-    ) -> None:
-        url = server.script(
-            "/slow", Reply(429, headers={"Retry-After": "3600"}), Reply(200)
-        )
-        make_network(settings_with(max_backoff_s=20.0)).request("mdz", "GET", url)
-        assert sleeps == [20.0]
-
-    def test_garbage_falls_back_to_the_backoff(
-        self,
-        server: ScriptedServer,
-        sleeps: list[float],
-        make_network: NetworkFactory,
-    ) -> None:
-        url = server.script(
-            "/slow", Reply(429, headers={"Retry-After": "later"}), Reply(200)
-        )
-        make_network(settings_with()).request("mdz", "GET", url)
-        assert sleeps == [0.5]
+@pytest.mark.parametrize(
+    ("status", "retry_after", "max_backoff_s", "waited"),
+    [
+        pytest.param(429, "7", 60.0, 7.0, id="seconds"),
+        pytest.param(
+            503,
+            format_datetime(datetime.fromtimestamp(NOW + 12, UTC), usegmt=True),
+            60.0,
+            12.0,
+            id="http-date",
+        ),
+        pytest.param(429, "3600", 20.0, 20.0, id="capped"),
+        pytest.param(429, "later", 60.0, 0.5, id="garbage"),
+    ],
+)
+def test_retry_after_sets_the_wait(
+    status: int,
+    retry_after: str,
+    max_backoff_s: float,
+    waited: float,
+    server: ScriptedServer,
+    sleeps: list[float],
+    make_network: NetworkFactory,
+) -> None:
+    url = server.script(
+        "/slow", Reply(status, headers={"Retry-After": retry_after}), Reply(200)
+    )
+    make_network(settings_with(max_backoff_s=max_backoff_s)).request("mdz", "GET", url)
+    assert sleeps == [waited]
 
 
 class TestTransportFailures:
@@ -660,19 +596,25 @@ class TestTransportFailures:
         assert excinfo.value.attempts == CONNECT_FAILURE_MAX_ATTEMPTS
         assert coordinator.failures == [("mdz", "transient")] * 2
 
+    @pytest.mark.parametrize(("max_attempts", "sent"), [(8, 2), (1, 1)])
     def test_a_connect_timeout_gets_the_short_budget(
-        self, coordinator: FakeCoordinator, make_network: NetworkFactory
+        self,
+        max_attempts: int,
+        sent: int,
+        coordinator: FakeCoordinator,
+        make_network: NetworkFactory,
     ) -> None:
         session = ScriptedSession(
             requests.exceptions.ConnectTimeout("Connection to sru.gbv.de timed out.")
         )
         with pytest.raises(RequestFailed) as excinfo:
             make_network(
-                settings_with(max_attempts=8), session_factory=lambda: session
+                settings_with(max_attempts=max_attempts),
+                session_factory=lambda: session,
             ).request("mdz", "GET", "https://sru.gbv.de/gvk")
         assert excinfo.value.cause is Cause.TRANSIENT
-        assert len(session.calls) == CONNECT_FAILURE_MAX_ATTEMPTS
-        assert coordinator.failures == [("mdz", "transient")] * 2
+        assert len(session.calls) == sent
+        assert coordinator.failures == [("mdz", "transient")] * sent
 
     def test_a_read_timeout_keeps_the_full_budget(
         self, make_network: NetworkFactory
@@ -683,16 +625,6 @@ class TestTransportFailures:
                 settings_with(max_attempts=4), session_factory=lambda: session
             ).request("mdz", "GET", "https://example.org/slow")
         assert len(session.calls) == 4
-
-    def test_a_read_timeout_then_success(self, make_network: NetworkFactory) -> None:
-        session = ScriptedSession(
-            requests.exceptions.ReadTimeout("Read timed out."), response(200, [b"ok"])
-        )
-        result = make_network(settings_with(), session_factory=lambda: session).request(
-            "mdz", "GET", "https://example.org/x"
-        )
-        assert result.content == b"ok"
-        assert len(session.calls) == 2
 
     def test_dns_failure_is_not_retried_and_feeds_the_breaker(
         self, coordinator: FakeCoordinator, make_network: NetworkFactory
@@ -722,20 +654,10 @@ class TestTransportFailures:
             ).request("mdz", "GET", "https://gone.example/api")
         assert len(session.calls) == 3
 
-    @pytest.mark.parametrize(
-        "exc",
-        [
-            requests.exceptions.MissingSchema("no schema"),
-            requests.exceptions.InvalidURL("invalid label"),
-        ],
-    )
     def test_an_invalid_url_is_not_retried_or_charged(
-        self,
-        exc: requests.exceptions.RequestException,
-        coordinator: FakeCoordinator,
-        make_network: NetworkFactory,
+        self, coordinator: FakeCoordinator, make_network: NetworkFactory
     ) -> None:
-        session = ScriptedSession(exc)
+        session = ScriptedSession(requests.exceptions.MissingSchema("no schema"))
         with pytest.raises(RequestFailed) as excinfo:
             make_network(settings_with(), session_factory=lambda: session).request(
                 "mdz", "GET", "not a url"

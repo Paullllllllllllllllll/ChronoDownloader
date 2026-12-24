@@ -1,8 +1,4 @@
-"""The SLUB adapter: LOD search, source record, PPN with check digit, manifest.
-
-Ported from the v1.30.3 tests ``TestSlubPpnCheckDigit``
-(tests/unit/test_provider_parsing.py).
-"""
+"""The SLUB adapter: LOD search, source record, PPN with check digit, manifest."""
 
 from __future__ import annotations
 
@@ -21,7 +17,6 @@ from chronodownloader.providers.base import (
     SearchQuery,
     SearchRecord,
 )
-from chronodownloader.providers.registry import Registry
 from chronodownloader.providers.slub import (
     MANIFEST_URL,
     SEARCH_URL,
@@ -29,7 +24,6 @@ from chronodownloader.providers.slub import (
     Slub,
     extract_ppn,
 )
-from chronodownloader.settings import Settings
 from tests.iiif.support import FULL, jpeg, json_reply
 from tests.net.support import ScriptedServer
 
@@ -78,26 +72,22 @@ def _download(
     )
 
 
-def test_the_registry_builds_the_adapter() -> None:
-    provider = Registry(Settings()).get("slub")
-    assert isinstance(provider, Slub)
-    assert provider.key == "slub"
-
-
 # PPN check digit: K10plus PPNs end in a modulo-11 check digit that may be "X".
 
 
-def test_trailing_check_digit_survives() -> None:
-    """``\\d+`` truncated the X for about one record in eleven, and the
-    manifest built from the short PPN 404s."""
-    assert extract_ppn("https://digital.slub-dresden.de/id33299526X") == "33299526X"
-    assert extract_ppn("http://digital.slub-dresden.de/ppn33299526X") == "33299526X"
-
-
-def test_numeric_ppns_are_unchanged() -> None:
-    assert extract_ppn("https://digital.slub-dresden.de/id403708982") == "403708982"
-    assert extract_ppn("https://example.org/no-ppn-here") is None
-    assert extract_ppn(None) is None
+@pytest.mark.parametrize(
+    ("url", "ppn"),
+    [
+        ("https://digital.slub-dresden.de/id33299526X", "33299526X"),
+        ("http://digital.slub-dresden.de/ppn33299526X", "33299526X"),
+        ("https://digital.slub-dresden.de/id403708982", "403708982"),
+        ("https://example.org/no-ppn-here", None),
+        (None, None),
+    ],
+)
+def test_the_ppn_keeps_its_check_digit(url: str | None, ppn: str | None) -> None:
+    """``\\d+`` truncates the X, and the manifest of the short PPN 404s."""
+    assert extract_ppn(url) == ppn
 
 
 def test_check_digit_reaches_the_manifest_url(
@@ -122,7 +112,6 @@ def test_check_digit_reaches_the_manifest_url(
     manifest_path = local_path(MANIFEST_URL.format(ppn="33299526X"))
     server.script(manifest_path, json_reply({"@id": "m"}))
     _download(network, tmp_path, "kxp-de14-1")
-    assert manifest_path == "/iiif.slub-dresden.de/iiif/2/33299526X/manifest.json"
     assert requested_paths(server)[-1] == manifest_path
 
 
@@ -156,8 +145,8 @@ def test_an_answer_that_is_not_a_list_is_invalid(
 
 
 def test_the_recorded_search_parses(server: ScriptedServer, network: Network) -> None:
-    """Live answer of 19.10.2026 for "Ein Koch- und Artzney-Buch"; the print
-    record (accessMode "local") is left out."""
+    """Recorded live answer; the print record (accessMode "local") is left
+    out."""
     server.script(
         SEARCH,
         body_reply(
@@ -180,7 +169,7 @@ def test_the_recorded_search_parses(server: ScriptedServer, network: Network) ->
 def test_the_recorded_item_downloads(
     server: ScriptedServer, network: Network, tmp_path: Path
 ) -> None:
-    """Live source record and the baseline manifest of 19.10.2026."""
+    """Recorded source record and manifest."""
     manifest = _serve_item(server, 2)
     result = _download(network, tmp_path, format="images", max_pages=2)
     images = result.part("images")

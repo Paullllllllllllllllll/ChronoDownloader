@@ -1,12 +1,8 @@
 """SLUB Dresden: LOD search (data.slub-dresden.de), IIIF downloads by PPN.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/slub.py`` on
-19.10.2026. Search asks the LOD API for creative works that are online; a
-download reads the catalogue source record, takes the PPN from its first
-856 link and fetches the manifest of the digital collections. Changed: the
-source record is staged as ``metadata/source.json``; a record without a PPN
-raises :class:`ItemNotFound` and an answer that is not JSON raises
-:class:`InvalidResponse` instead of yielding no results.
+Search asks the LOD API for creative works that are online. A download reads
+the catalogue source record, takes the PPN from its first 856 link and
+fetches the manifest of the digital collections.
 """
 
 from __future__ import annotations
@@ -55,7 +51,7 @@ SOURCE_NAME = "source"
 """The staged source record's metadata name (``metadata/source.json``)."""
 
 # K10plus PPNs end in a modulo-11 check digit that is "X" for one number in
-# eleven; "\d+" alone truncated it, and the manifest of the short PPN 404s.
+# eleven; "\d+" alone truncates it, and the manifest of the short PPN 404s.
 _PPN_PATTERNS = (
     re.compile(r"ppn(\d+[\dxX]?)", re.IGNORECASE),
     re.compile(r"id(\d+[\dxX]?)", re.IGNORECASE),
@@ -159,8 +155,7 @@ class Slub:
 
     The record id names the catalogue record, the PPN in its 856 link the
     digitized copy whose manifest is fetched; ``source_id`` stays the record
-    id, as in v1.30.3. ``search`` lets
-    :class:`~chronodownloader.net.RequestFailed`,
+    id. ``search`` lets :class:`~chronodownloader.net.RequestFailed`,
     :class:`~chronodownloader.net.BreakerOpen` and
     :class:`~chronodownloader.net.QuotaSpent` propagate; ``download`` and
     ``pages`` raise provider errors.

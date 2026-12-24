@@ -1,11 +1,4 @@
-"""Classification of HTTP statuses and transport errors, and retry timing.
-
-The connect-failure rules, the DNS and certificate message markers and the
-invalid-URL errors are copied from ChronoDownloader v1.30.3
-``api/core/network.py`` (lines 182-246, 723-728, 1426-1469) on 19.10.2026;
-the two Retry-After parsers of v1.30.3 (``network.py`` 1304-1326,
-``download.py`` 1048-1066) are merged into :func:`retry_after_seconds`.
-"""
+"""Classification of HTTP statuses and transport errors, and retry timing."""
 
 from __future__ import annotations
 
@@ -26,7 +19,6 @@ __all__ = [
     "Failure",
     "backoff_seconds",
     "classify_exception",
-    "connect_aware_attempt_cap",
     "is_challenge",
     "is_connect_failure",
     "retry_after_seconds",
@@ -113,13 +105,6 @@ def is_connect_failure(exc: BaseException) -> bool:
         return True
     message = str(exc).lower()
     return any(marker in message for marker in _CONNECT_FAILURE_MARKERS)
-
-
-def connect_aware_attempt_cap(exc: BaseException, max_attempts: int) -> int:
-    """Return *max_attempts*, or the shorter budget for a connect failure."""
-    if is_connect_failure(exc):
-        return min(max_attempts, CONNECT_FAILURE_MAX_ATTEMPTS)
-    return max_attempts
 
 
 def classify_exception(

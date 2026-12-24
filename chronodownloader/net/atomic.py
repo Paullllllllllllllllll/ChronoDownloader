@@ -1,8 +1,4 @@
-"""Atomic file writes: a temporary file promoted with ``os.replace``.
-
-Copied from ChronoDownloader v1.30.3 ``api/core/atomic.py`` on 19.10.2026.
-Changed: paths may be ``os.PathLike``.
-"""
+"""Atomic file writes: a temporary file promoted with ``os.replace``."""
 
 from __future__ import annotations
 

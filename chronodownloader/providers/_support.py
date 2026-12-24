@@ -6,8 +6,7 @@ size budget, takes in the manifest download's result and, when the item
 yielded no page and no rendering, stages a preview image (a thumbnail or a
 representative image) as ``metadata/preview.<ext>``. A preview is not the
 work: it never counts toward completeness, so a download that found only a
-preview reports the work missing (:func:`missing_work`). v1.30.3 recorded
-such a thumbnail as a completed download (DPLA, 19.10.2026 baseline).
+preview reports the work missing (:func:`missing_work`).
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ PREVIEW_ITEM = "preview"
 
 
 def as_creators(value: Any) -> tuple[str, ...]:
-    """Return a creator field as names, as v1.30.3 ``api.model._as_list`` did.
+    """Return a creator field as names.
 
     A string is split on ``;`` (the Dublin Core and MARC separator) and never
     on ``,``, which separates an inverted personal name; a list keeps every

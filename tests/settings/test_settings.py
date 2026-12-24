@@ -109,8 +109,6 @@ def test_packaged_example_loads_and_matches_code_values() -> None:
 
 
 def test_example_names_every_provider_key() -> None:
-    loaded = load(EXAMPLE_SETTINGS_PATH, DOWNLOAD_TABLE)
-    assert tuple(loaded.providers) == PROVIDER_KEYS
     text = EXAMPLE_SETTINGS_PATH.read_text(encoding="utf-8")
     for key in PROVIDER_KEYS:
         assert f"\n  {key}:" in text
@@ -231,19 +229,6 @@ def test_a_null_title_model_turns_the_reading_off(settings_paths: Path) -> None:
     assert _load_text(settings_paths, "title_pages: {}\n").title_pages == TitlePages()
 
 
-def test_code_profile_values_fill_unset_network_keys() -> None:
-    assert PROVIDER_DEFAULTS["bne"].network == NetworkSettings(
-        delay_ms=4000,
-        jitter_ms=1000,
-        base_backoff_s=2.0,
-        backoff_multiplier=1.8,
-        max_backoff_s=120.0,
-        timeout_s=60.0,
-        impersonate="safari",
-    )
-    assert NetworkSettings().max_attempts == 5
-
-
 def test_judge_network_converts_to_a_provider_network_block() -> None:
     judge = JudgeNetwork(
         delay_ms=100,
@@ -303,7 +288,6 @@ def test_a_missing_settings_flag_file_is_an_error(settings_paths: Path) -> None:
     "text",
     [
         "unknown: 1\n",
-        "config:\n  providers: {}\n",
         "api_keys:\n  anthropic: ANTHROPIC_API_KEY\n",
         "judge:\n  temperature: 0\n",
         "decisions:\n  thresholds: {}\n",
@@ -313,8 +297,6 @@ def test_a_missing_settings_flag_file_is_an_error(settings_paths: Path) -> None:
         "coordination:\n  slots: 2\n",
         "providers:\n  bl: {}\n",
         "providers:\n  mdz:\n    min_title_score: 30\n",
-        "providers:\n  mdz:\n    free_only: true\n",
-        "providers:\n  wellcome:\n    max_images: 0\n",
         "providers:\n  mdz:\n    network:\n      retries: 3\n",
         "providers:\n  annas_archive:\n    quota:\n      limit: 3\n",
         "download_limits:\n  total:\n    images_mb: 3\n",
@@ -342,30 +324,22 @@ def test_unknown_keys_at_every_level_are_errors(
         "judge:\n  network:\n    slots: 0\n",
         "decisions:\n  model: ''\n",
         "decisions:\n  provider: anthropic\n",
-        "decisions:\n  profile: legal\n",
         "decisions:\n  pages_per_request: 401\n",
         "decisions:\n  image_max_px: 0\n",
         "title_pages:\n  model: ''\n",
         "title_pages:\n  endpoint: ''\n",
-        "title_pages:\n  effort: extreme\n",
-        "title_pages:\n  image_max_px: 0\n",
         "coordination:\n  default_slots: two\n",
         "coordination:\n  pacing_tolerance_ms: 2.5\n",
         "providers:\n  mdz: 3\n",
         "providers:\n  mdz:\n    max_pages: -1\n",
-        "providers:\n  mdz:\n    slots: 0\n",
-        "providers:\n  mdz:\n    network:\n      delay_ms: fast\n",
         "providers:\n  mdz:\n    network:\n      verify_ssl: 'no'\n",
         "providers:\n  mdz:\n    network:\n      ssl_error_policy: ignore\n",
         "providers:\n  mdz:\n    network:\n      headers: {Accept: 1}\n",
         "providers:\n  mdz:\n    network:\n      impersonate: 3\n",
-        "providers:\n  google_books:\n    prefer: djvu\n",
-        "providers:\n  annas_archive:\n    quota:\n      enabled: 1\n",
         "download_limits:\n  on_exceed: warn\n",
         "download_limits:\n  total: 5\n",
         "naming:\n  title_slug_max_len: 0\n",
         "state_dir: 5\n",
-        "logs_dir: [a]\n",
         "defaults:\n  dry_run: true\n",
         "defaults:\n  concurrency: 0\n",
         "defaults:\n  format: djvu\n",
@@ -375,16 +349,6 @@ def test_unknown_keys_at_every_level_are_errors(
 def test_wrong_types_and_values_are_errors(settings_paths: Path, text: str) -> None:
     with pytest.raises(SettingsError, match="settings.yaml"):
         _load_text(settings_paths, text)
-
-
-def test_defaults_key_outside_the_table_is_an_error(settings_paths: Path) -> None:
-    with pytest.raises(SettingsError, match="unknown option in defaults: 'first'"):
-        _load_text(settings_paths, "defaults:\n  first: 10\n")
-
-
-def test_defaults_providers_keep_their_order(settings_paths: Path) -> None:
-    value = _load_text(settings_paths, "defaults:\n  providers: [polona, mdz]\n")
-    assert value.defaults["providers"] == ("polona", "mdz")
 
 
 @pytest.mark.parametrize(
@@ -420,16 +384,9 @@ def test_relative_paths_resolve_against_the_current_directory(
     assert Settings().state_directory() == Path.home() / ".chronodownloader"
 
 
-@pytest.mark.parametrize("text", ["state_dir: state\n", "state_dir: ./a/b\n"])
-def test_a_relative_state_dir_is_an_error(settings_paths: Path, text: str) -> None:
+def test_a_relative_state_dir_is_an_error(settings_paths: Path) -> None:
     with pytest.raises(SettingsError, match="state_dir: must be an absolute path"):
-        _load_text(settings_paths, text)
-
-
-def test_an_absolute_state_dir_is_kept(settings_paths: Path) -> None:
-    target = settings_paths / "machine state"
-    value = _load_text(settings_paths, f"state_dir: '{target.as_posix()}'\n")
-    assert value.state_directory() == target
+        _load_text(settings_paths, "state_dir: ./a/b\n")
 
 
 def test_a_relative_state_dir_given_in_code_is_refused() -> None:

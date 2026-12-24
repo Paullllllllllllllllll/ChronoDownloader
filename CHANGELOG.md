@@ -1,5 +1,13 @@
 # Changelog
 
+- **v1.10.1** (24 December 2026) -- Removes code no command reached and tests that
+  guarded nothing of their own. Gone from the package are helpers left over from the
+  shared Chrono code (option conditions, item progress, manifest summaries, a second
+  candidate writer in the store) and notes in docstrings about the 1.x code; commands,
+  flags, settings, the store and its views are unchanged. The suite falls from 2,327 to
+  1,787 tests. The README corrects how many libraries delivered pages in the check of
+  v1.10.0: 11, not 12, since no DDB item tried had files to download. The skill covers
+  bot checks, libraries without files and `no_match` works from earlier versions.
 - **v1.10.0** (24 December 2026) -- Provider repairs after a live check of every
   library. MDZ and e-rara challenge clients that call themselves a browser, and MDZ
   searches had been reading the challenge page as "no hits": requests now name the

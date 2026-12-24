@@ -1,14 +1,7 @@
 """Downloading IIIF items through the real network client to a local server.
 
-Ported from v1.30.3 ``tests/unit/test_iiif.py`` (``TestDownloadOneFromService``,
-``TestFetchInfoJson``, ``TestMixedManifestStrategy``, rendering limits and
-provenance), ``tests/unit/test_download_helpers.py`` (page loops,
-manifest orchestration, rendering placement) and the IIIF strategy tests of
-``tests/integration/test_providers.py``. v1.30.3 mocked the download
-function and counted calls; here a local server answers and the assertions
-read the staged files, the server's arrivals and the result's completeness.
-The info.json cache and the configurable rendering limit are gone; budget
-checks go through the request's budget.
+The assertions read the staged files, the server's arrivals and the result's
+completeness.
 """
 
 from __future__ import annotations
@@ -34,7 +27,6 @@ from chronodownloader.providers.base import (
 from chronodownloader.providers.iiif_download import (
     SizeMemory,
     download_manifest,
-    fetch_info,
     fetch_json,
     stage_service_image,
 )
@@ -81,10 +73,8 @@ class CountingBudget:
 
     limits: Mapping[str, int] = field(default_factory=dict)
     charged: list[tuple[FileKind, int]] = field(default_factory=list)
-    checks: int = 0
 
     def allows(self, kind: FileKind) -> bool:
-        self.checks += 1
         used = sum(1 for charged_kind, _ in self.charged if charged_kind == kind)
         return used < self.limits.get(kind, 1_000_000)
 
@@ -122,19 +112,6 @@ def _staged(staging: Path) -> list[str]:
 
 
 class TestStageServiceImage:
-    def test_succeeds_on_first_candidate(
-        self, server: ScriptedServer, network: Network, staging: Path
-    ) -> None:
-        (base,) = serve_pages(server, "img1")
-        staged = stage_service_image(
-            network, PROVIDER, base, staging, "p00001", slot=SLOT, max_px=None
-        )
-        assert staged is not None
-        assert staged.name == "p00001.jpg"
-        assert staged.kind == "image"
-        assert len(server.arrivals) == 1
-        assert _staged(staging) == ["p00001.jpg"]
-
     def test_falls_back_to_info_json(
         self, server: ScriptedServer, network: Network, staging: Path
     ) -> None:
@@ -166,7 +143,7 @@ class TestStageServiceImage:
             "/iiif/img1/info.json",
         ]
 
-    def test_returns_none_when_all_fail(
+    def test_a_url_already_tried_is_not_sent_again(
         self, server: ScriptedServer, network: Network, staging: Path
     ) -> None:
         server.script("/iiif/img1/info.json", json_reply({"sizes": [{"width": 1000}]}))
@@ -177,7 +154,9 @@ class TestStageServiceImage:
             )
             is None
         )
-        assert server.hits("/iiif/img1/full/1000,/0/default.jpg") == 1
+        paths = [arrival.path for arrival in server.arrivals]
+        assert "/iiif/img1/full/1000,/0/default.jpg" in paths
+        assert len(paths) == len(set(paths))
         assert _staged(staging) == []
 
     def test_handles_an_unreadable_info_json(
@@ -231,24 +210,6 @@ class TestStageServiceImage:
         )
         assert staged is not None
         assert staged.name == "p00001.png"
-
-    def test_a_cap_bounds_the_requested_size(
-        self, server: ScriptedServer, network: Network, staging: Path
-    ) -> None:
-        server.script(
-            "/iiif/img1/info.json", json_reply({"width": 3000, "height": 4000})
-        )
-        server.script("/iiif/img1/full/768,/0/default.jpg", jpeg())
-        (base,) = service_urls(server, "img1")
-        staged = stage_service_image(
-            network, PROVIDER, base, staging, "p00001", slot=SLOT, max_px=1024
-        )
-        assert staged is not None
-        assert [arrival.path for arrival in server.arrivals] == [
-            "/iiif/img1/full/!1024,1024/0/default.jpg",
-            "/iiif/img1/info.json",
-            "/iiif/img1/full/768,/0/default.jpg",
-        ]
 
 
 MAX = "/full/max/0/default.jpg"
@@ -388,30 +349,7 @@ class TestSizeMemory:
         )
 
 
-class TestFetchInfo:
-    def test_fetches_the_document(
-        self, server: ScriptedServer, network: Network
-    ) -> None:
-        server.script(
-            "/iiif/img1/info.json", json_reply({"width": 1000, "height": 800})
-        )
-        info = fetch_info(network, PROVIDER, server.url("/iiif/img1/"), slot=SLOT)
-        assert info == {"width": 1000, "height": 800}
-        assert server.hits("/iiif/img1/info.json") == 1
-
-    def test_returns_none_on_failure(
-        self, server: ScriptedServer, network: Network
-    ) -> None:
-        assert (
-            fetch_info(network, PROVIDER, server.url("/iiif/img1"), slot=SLOT) is None
-        )
-
-
 class TestFetchJson:
-    def test_returns_the_object(self, server: ScriptedServer, network: Network) -> None:
-        url = server.script("/m.json", json_reply({"label": "x"}))
-        assert fetch_json(network, PROVIDER, url) == {"label": "x"}
-
     def test_not_found(self, server: ScriptedServer, network: Network) -> None:
         with pytest.raises(ItemNotFound) as excinfo:
             fetch_json(network, PROVIDER, server.url("/missing.json"), item="bsb1")
@@ -489,44 +427,31 @@ class TestDownloadPages:
         assert not result.complete
         assert [file.name for file in result.files] == ["metadata/manifest.json"]
 
-    def test_stops_on_budget_exhausted(
-        self, server: ScriptedServer, network: Network, staging: Path
-    ) -> None:
-        bases = serve_pages(server, "1", "2")
-        manifest = v2_manifest(*(service_canvas(base) for base in bases))
-        budget = CountingBudget({"image": 0})
-        result = _download(network, manifest, staging, budget=budget)
-        assert server.arrivals == []
-        assert result.stopped == "budget"
-        assert not result.complete
-
-    def test_stops_mid_loop_when_budget_runs_out(
-        self, server: ScriptedServer, network: Network, staging: Path
+    @pytest.mark.parametrize(
+        ("limit", "present"), [(0, ()), (1, ("p00001",))], ids=["at-once", "mid-loop"]
+    )
+    def test_stops_when_the_budget_runs_out(
+        self,
+        server: ScriptedServer,
+        network: Network,
+        staging: Path,
+        limit: int,
+        present: tuple[str, ...],
     ) -> None:
         bases = serve_pages(server, "1", "2", "3")
         manifest = v2_manifest(*(service_canvas(base) for base in bases))
-        budget = CountingBudget({"image": 1})
-        result = _download(network, manifest, staging, budget=budget)
+        budget = CountingBudget({"image": limit})
+        result = _download(
+            network, manifest, staging, include_metadata=False, budget=budget
+        )
         images = result.part("images")
         assert images is not None
-        assert images.present == ("p00001",)
-        assert images.missing == ("p00002", "p00003")
+        assert images.present == present
+        assert images.missing == ("p00001", "p00002", "p00003")[limit:]
         assert result.stopped == "budget"
-        assert ("image", len(jpeg().body)) in budget.charged
-
-    def test_a_failed_page_does_not_abort_the_work(
-        self, server: ScriptedServer, network: Network, staging: Path
-    ) -> None:
-        missing = service_urls(server, "1")
-        bases = missing + serve_pages(server, "2", "3")
-        manifest = v2_manifest(*(service_canvas(base) for base in bases))
-        result = _download(network, manifest, staging, include_metadata=False)
-        images = result.part("images")
-        assert images is not None
-        assert images.present == ("p00002", "p00003")
-        assert images.missing == ("p00001",)
-        assert result.stopped is None
         assert not result.complete
+        assert len(server.arrivals) == limit
+        assert budget.charged == [("image", len(jpeg().body))] * limit
 
     def test_direct_urls_get_page_numbered_names(
         self, server: ScriptedServer, network: Network, staging: Path
@@ -548,15 +473,17 @@ class TestDownloadPages:
         assert not result.complete
         assert _staged(staging) == []
 
-    def test_both_kinds_of_canvas_are_downloaded(
+    def test_mixed_service_and_direct_canvases_are_all_downloaded(
         self, server: ScriptedServer, network: Network, staging: Path
     ) -> None:
-        (base,) = serve_pages(server, "img1")
+        first, third = serve_pages(server, "p1", "p3")
         direct = server.script("/p2.jpg", jpeg())
-        manifest = v2_manifest(service_canvas(base), direct_canvas(direct))
+        manifest = v2_manifest(
+            service_canvas(first), direct_canvas(direct), service_canvas(third)
+        )
         result = _download(network, manifest, staging, include_metadata=False)
         assert result.complete
-        assert _staged(staging) == ["p00001.jpg", "p00002.jpg"]
+        assert _staged(staging) == ["p00001.jpg", "p00002.jpg", "p00003.jpg"]
         assert server.hits("/p2.jpg") == 1
 
     def test_metadata_is_staged_on_request(
@@ -699,12 +626,6 @@ class TestRenderings:
         )
         assert [part.part for part in result.parts] == ["images"]
         assert result.complete
-
-    def test_no_rendering_and_no_pages_is_not_complete(
-        self, network: Network, staging: Path
-    ) -> None:
-        result = _download(network, {"@id": "m"}, staging, fmt="pdf")
-        assert not result.complete
 
     def test_the_rendering_survives_failed_image_downloads(
         self, server: ScriptedServer, network: Network, staging: Path

@@ -1,18 +1,16 @@
 """British Library: SRU search with a BNB SPARQL fallback, IIIF downloads.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/british_library.py`` on
-19.10.2026. Search asks the BL SRU endpoint for Dublin Core records and
-falls back to the BNB SPARQL endpoint when SRU yields no record with a BL
-ARK. A download fetches the item's IIIF manifest; when the manifest
-endpoint fails or answers with something other than a JSON object (api.bl.uk
-serves error pages with status 200), the manifest URL is looked up in the
-public viewer page.
+Search asks the BL SRU endpoint for Dublin Core records and falls back to the
+BNB SPARQL endpoint when SRU fails or yields no record with a BL ARK. After
+an SRU failure, a fallback that finds nothing or fails too raises the failure
+with its cause (``dns`` for the unresolvable ``sru.bl.uk``, ``transient`` for
+a timeout), naming both endpoints' failures in the detail, so an unreachable
+endpoint never reads as "no records".
 
-Changed: a failed request is no longer read as "no records". An SRU failure
-still leads to the SPARQL fallback, but when the fallback finds nothing or
-fails too, the search raises the failure with its cause (``dns`` for the
-unresolvable ``sru.bl.uk``, ``transient`` for a timeout), naming both
-endpoints' failures in the detail.
+A download fetches the item's IIIF manifest; when the manifest endpoint fails
+or answers with something other than a JSON object (api.bl.uk serves error
+pages with status 200), the manifest URL is looked up in the public viewer
+page.
 """
 
 from __future__ import annotations

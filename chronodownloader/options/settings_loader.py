@@ -6,10 +6,6 @@ line asks the user to copy it; when both are missing, the error names the
 real file. An optional ``defaults`` block holds run defaults keyed by option
 names; with an option table, unknown keys are an error and values are
 converted. Nothing is read or logged at import.
-
-Copied from ChronoTranscriber v1.0.0 ``common/settings_loader.py`` on
-19.10.2026; nothing removed. Changed: a file that is not UTF-8 raises
-:class:`SettingsError`.
 """
 
 from __future__ import annotations

@@ -1,7 +1,4 @@
-"""The equivalent command of options/wizard.py, quoted for the platform's shell.
-
-Ported from ChronoTranscriber v1.0.0 ``tests/common/test_wizard.py``.
-"""
+"""The equivalent command of the wizard, quoted for the platform's shell."""
 
 from __future__ import annotations
 
@@ -17,6 +14,7 @@ from chronodownloader.options.wizard import command_display, command_line, quote
 
 AWKWARD = [
     "C:\\a b\\x.pdf",
+    "C:\\dir with space\\",
     "a;b",
     "$HOME",
     "back`tick",
@@ -34,19 +32,14 @@ AWKWARD = [
 @pytest.mark.parametrize(
     ("word", "quoted"),
     [
-        ("plain", "plain"),
         ("C:\\plain\\path.pdf", "C:\\plain\\path.pdf"),
         ("md,txt", "md,txt"),
         ("--formats", "--formats"),
         ("with space", "'with space'"),
         ("a;b", "'a;b'"),
-        ("$HOME", "'$HOME'"),
-        ("back`tick", "'back`tick'"),
-        ('say "hi"', "'say \"hi\"'"),
         ("it's", "'it''s'"),
         ("it\u2019s", "'it\u2019\u2019s'"),
         ("", "''"),
-        ("--model=-x", "'--model=-x'"),
         ("-x.y", "'-x.y'"),
     ],
 )
@@ -65,6 +58,33 @@ def test_the_display_quotes_like_the_command_line() -> None:
     shown = command_display(words, width=200, windows=True)
     assert shown == ["  " + line]
     assert line == "tool run --input 'C:\\it''s here\\a;b.pdf' --model '-m.x'"
+
+
+def test_display_keeps_flags_with_their_values() -> None:
+    words = [
+        "tool",
+        "run",
+        "--input",
+        "C:\\scans\\cookbook 1791",
+        "--model",
+        "gpt-5.6-terra",
+        "--beside-input",
+        "--reasoning-effort",
+        "high",
+        "--formats",
+        "md,sqlite",
+    ]
+    lines = command_display(words, width=50, windows=True)
+
+    assert lines == [
+        "  tool run --input 'C:\\scans\\cookbook 1791'",
+        "    --model gpt-5.6-terra --beside-input",
+        "    --reasoning-effort high --formats md,sqlite",
+    ]
+
+
+def test_display_of_a_short_command_is_one_line() -> None:
+    assert command_display(["tool", "ui"], windows=False) == ["  tool ui"]
 
 
 @pytest.mark.skipif(shutil.which("pwsh") is None, reason="needs PowerShell 7")

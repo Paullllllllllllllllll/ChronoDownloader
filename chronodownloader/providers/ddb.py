@@ -1,18 +1,10 @@
 """DDB: Deutsche Digitale Bibliothek records, downloads from the holding library.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/ddb.py`` on 19.10.2026.
-DDB aggregates German institutions; most records link to the holding
-library, which serves its own IIIF manifest. Kept: the quoted query with
-embedded double quotes stripped, ``<match>`` tags stripped from titles, the
-author read from the ``view`` entry with a ``Verfasser`` or ``Autor`` role
-marker, and the manifest taken from the record's ``iiifManifest`` or built
-from its ``isShownAt`` link for Heidelberg, Göttingen and MDZ. Changed: a
-failed request raises instead of returning no results; a missing key raises
-:class:`~.base.MissingApiKey`. A download fetches only
-the record it is given: a record without a manifest stages its
-``isShownBy`` image as a preview and reports the work missing (in the
-19.10.2026 baseline v1.30.3's pipeline then downloaded another candidate's
-MDZ copy under the first record's id).
+DDB aggregates German institutions; most records link to the holding library,
+which serves its own IIIF manifest. The manifest comes from the record's
+``iiifManifest`` or is built from its ``isShownAt`` link for Heidelberg,
+Göttingen and MDZ. A record without a manifest stages its ``isShownBy`` image
+as a preview and reports the work missing.
 """
 
 from __future__ import annotations
@@ -70,7 +62,7 @@ ITEM_URL_BASE = "https://www.deutsche-digitale-bibliothek.de/item/"
 
 IIIF_MANIFEST_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Heidelberg University Library. Stop at "?" and "#" as well as "/": a
-    # tracking query string otherwise rode into the manifest path.
+    # tracking query string must not reach the manifest path.
     (
         re.compile(r"digi\.ub\.uni-heidelberg\.de/diglit/([^/?#]+)"),
         "https://digi.ub.uni-heidelberg.de/diglit/iiif/{}/manifest.json",
@@ -91,9 +83,9 @@ IIIF_MANIFEST_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 """Holding-library link shapes and the manifest URL each one gives."""
 
 # DDB's "view" array is an unlabeled, heterogeneous list of display snippets
-# whose length varies per record, so a fixed index means nothing: index 6
-# returned a document type, a publisher and an extent statement as the
-# author. Entries that really are people carry a German role marker.
+# whose length varies per record, so a fixed index means nothing: index 6 can
+# hold a document type, a publisher or an extent statement. Entries that
+# really are people carry a German role marker.
 _VIEW_CREATOR = re.compile(r"^(.*?)\s*\((?:Verfasser|Autor)\S*\)$")
 _ITEM_PATH = re.compile(r"/items?/([A-Z0-9]{32})(?:[/?#]|$)")
 

@@ -295,15 +295,11 @@ __all__ = [
     "bounded_error",
     "check_schema",
     "read_candidates",
-    "read_files",
     "read_files_by_work",
-    "read_gate_checks",
     "read_item_works",
-    "read_page_labels",
     "read_page_labels_by_work",
     "read_title_page_picks",
     "read_title_page_readings",
-    "read_work_candidates",
     "read_work_status",
     "unstored_folders",
 ]
@@ -1878,40 +1874,6 @@ class Store:
 
         return self._leased(lease, write)
 
-    def record_judgment(
-        self, lease: Lease, candidate_id: int, judgment: Judgment
-    ) -> None:
-        """Store the judge's answer on one candidate of the work.
-
-        Raises:
-            LeaseLostError: The lease expired or passed to another holder.
-            KeyError: The work has no candidate *candidate_id*.
-        """
-
-        def write(connection: sqlite3.Connection) -> None:
-            stamp = _iso(self.clock())
-            cursor = connection.execute(
-                "UPDATE candidates SET judge_probabilities = ?, judge_decision = ?, "
-                "judge_model = ?, judge_model_version = ?, judged_at = ?, "
-                "updated_at = ? WHERE candidate_id = ? AND entry_id = ?",
-                (
-                    _json(dict(judgment.probabilities)),
-                    judgment.decision,
-                    judgment.model,
-                    judgment.model_version,
-                    stamp,
-                    stamp,
-                    candidate_id,
-                    lease.entry_id,
-                ),
-            )
-            if cursor.rowcount == 0:
-                raise KeyError(
-                    f"Work {lease.entry_id!r} has no candidate {candidate_id}."
-                )
-
-        self._leased(lease, write)
-
     def record_page_labels(
         self, lease: Lease, labels: Sequence[PageLabel]
     ) -> tuple[int, int]:
@@ -2503,14 +2465,6 @@ class Store:
         )
         return dict(rows[0]) if rows else None
 
-    def present_items(self, entry_id: str) -> frozenset[str]:
-        """Return the page and rendering items the work's files hold."""
-        rows = self._query(
-            "SELECT DISTINCT item FROM files WHERE entry_id = ? AND kind != 'metadata'",
-            (entry_id,),
-        )
-        return frozenset(str(row["item"]) for row in rows)
-
 
 def _delete_path_rows(
     connection: sqlite3.Connection, entry_id: str, paths: Sequence[str]
@@ -2745,32 +2699,6 @@ def read_work_status(
     )
 
 
-def read_work_candidates(
-    root: Path,
-    entry_id: str | None = None,
-    *,
-    busy_timeout: float = DEFAULT_BUSY_TIMEOUT,
-) -> list[dict[str, Any]]:
-    """Return the ``work_candidates`` rows of *root* (of *entry_id*), by id.
-
-    Raises:
-        StoreError: The database is versionless, newer or unreadable.
-    """
-    if entry_id is None:
-        return _read_view(
-            root,
-            "SELECT * FROM work_candidates ORDER BY candidate_id",
-            (),
-            busy_timeout,
-        )
-    return _read_view(
-        root,
-        "SELECT * FROM work_candidates WHERE entry_id = ? ORDER BY candidate_id",
-        (entry_id,),
-        busy_timeout,
-    )
-
-
 def read_item_works(
     root: Path,
     provider: str,
@@ -2816,38 +2744,6 @@ def read_candidates(
         busy_timeout,
     )
     return [_candidate_row(row) for row in rows]
-
-
-def read_files(
-    root: Path, entry_id: str, *, busy_timeout: float = DEFAULT_BUSY_TIMEOUT
-) -> list[FileRow]:
-    """Return the recorded files of *entry_id* in *root* by path, never writing.
-
-    Raises:
-        StoreError: The database is versionless, newer or unreadable.
-    """
-    rows = _read_view(
-        root,
-        "SELECT * FROM files WHERE entry_id = ? ORDER BY path",
-        (entry_id,),
-        busy_timeout,
-    )
-    return [FileRow(**row) for row in rows]
-
-
-def read_page_labels(
-    root: Path, entry_id: str, *, busy_timeout: float = DEFAULT_BUSY_TIMEOUT
-) -> list[PageLabel]:
-    """Return the page labels of *entry_id* in *root*, never writing.
-
-    The labels come by page index, stale ones included; a version 1 store
-    has none.
-
-    Raises:
-        StoreError: The database is versionless, newer or unreadable.
-    """
-    rows = _read_view(root, _LABELS, (entry_id,), busy_timeout, since=2)
-    return [_page_label(row) for row in rows]
 
 
 def _selection(entry_ids: Sequence[str] | None) -> tuple[str, tuple[str, ...]]:
@@ -2973,29 +2869,6 @@ def read_title_page_picks(
     return _read_selected(root, "title_page_picks", entry_ids, busy_timeout, 2)
 
 
-def read_gate_checks(
-    root: Path,
-    entry_ids: Sequence[str] | None = None,
-    *,
-    busy_timeout: float = DEFAULT_BUSY_TIMEOUT,
-) -> list[dict[str, Any]]:
-    """Return the ``gate_checks`` rows of *root*, never writing.
-
-    The rows come by entry id, provider and item; *entry_ids* limits them,
-    and a store older than version 4 gives none.
-
-    Raises:
-        StoreError: The database is versionless, newer or unreadable.
-    """
-    sql = "SELECT * FROM gate_checks"
-    params: tuple[str, ...] = ()
-    if entry_ids is not None:
-        sql += " WHERE entry_id IN (SELECT value FROM json_each(?))"
-        params = (json.dumps(list(entry_ids)),)
-    order = " ORDER BY entry_id, provider, source_id"
-    return _read_view(root, sql + order, params, busy_timeout, since=4)
-
-
 def read_title_page_readings(
     root: Path,
     entry_ids: Sequence[str] | None = None,
@@ -3066,7 +2939,6 @@ class LeaseKeeper:
         self._on_lost = on_lost
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self.renewals = 0
         self.lost: list[Lease] = []
 
     def __enter__(self) -> Self:
@@ -3120,8 +2992,6 @@ class LeaseKeeper:
                         self._on_lost(lease)
             except sqlite3.Error as exc:
                 logger.warning("Lease renewal for %s failed: %s", entry_id, exc)
-            else:
-                self.renewals += 1
 
     def _still_held(self, lease: Lease) -> bool:
         held = self._store.held_leases().get(lease.entry_id)

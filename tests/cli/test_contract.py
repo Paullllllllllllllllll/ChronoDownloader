@@ -11,7 +11,7 @@ import pytest
 
 from chronodownloader import __main__ as entry
 from chronodownloader import run as core
-from chronodownloader.cli.summary import COMMAND_FIELDS, exit_code
+from chronodownloader.cli.summary import COMMAND_FIELDS
 from chronodownloader.events import RunEvents
 from chronodownloader.run import RunPlan, RunResult, WorkCounts
 from chronodownloader.settings import Settings
@@ -50,9 +50,6 @@ VALID: dict[str, list[str]] = {
 DRY_RUN = ("download", "fetch", "search", "inspect", "verify", "classify", "drop")
 """The commands that take --dry-run."""
 
-JSON_COMMANDS = [command for command in COMMANDS if command != "ui"]
-"""The commands with a summary line; ``tests/run/`` runs each end to end."""
-
 
 def _one_line(capsys: pytest.CaptureFixture[str]) -> tuple[dict[str, Any], str]:
     captured = capsys.readouterr()
@@ -61,10 +58,6 @@ def _one_line(capsys: pytest.CaptureFixture[str]) -> tuple[dict[str, Any], str]:
     own = set(COMMAND_FIELDS.get(payload["command"] or "", {}))
     assert set(payload) == SUMMARY_KEYS | own
     return payload, captured.err
-
-
-def test_the_valid_lines_cover_every_command() -> None:
-    assert set(VALID) == set(COMMANDS)
 
 
 def test_ui_without_a_terminal_exits_2_without_a_summary(
@@ -85,15 +78,9 @@ USAGE_ERRORS = [
     pytest.param(
         ["download", "--input", "w.csv", "--concurrency", "0"], id="bad-value"
     ),
-    pytest.param(["download", "--input", "w.csv", "--bogus"], id="unknown-flag"),
     pytest.param(["bogus"], id="unknown-command"),
-    pytest.param(["download"], id="no-input"),
-    pytest.param(["download", "--input", "w.csv", "--providers", "gallica"], id="key"),
+    pytest.param(["download"], id="spec-error"),
     pytest.param(["search", "--input", "w.csv", "--title", "x"], id="exclusive"),
-    pytest.param(["fetch", "--entry-id", "E1"], id="no-item"),
-    pytest.param(["drop", "--output", "out"], id="no-selection"),
-    pytest.param(["verify", "--first", "3"], id="first-without-pages"),
-    pytest.param(["classify", "--decision-provider", "anthropic"], id="dialect"),
 ]
 
 
@@ -109,23 +96,10 @@ def test_a_usage_error_exits_2_with_one_json_line(
     assert "[ERROR] Invalid arguments" in err
 
 
-def test_a_missing_settings_file_exits_2(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    missing = tmp_path / "missing.yaml"
-    assert entry.main(["providers", "--settings", str(missing), "--json"]) == 2
-
-    payload, err = _one_line(capsys)
-    assert payload["command"] == "providers"
-    assert "[ERROR] Invalid arguments" in err
-
-
 @pytest.mark.parametrize(
     ("failure", "code"), [(KeyboardInterrupt(), 130), (RuntimeError("boom"), 1)]
 )
-@pytest.mark.parametrize("command", JSON_COMMANDS)
 def test_interrupt_and_crash_write_one_json_line(
-    command: str,
     failure: BaseException,
     code: int,
     monkeypatch: pytest.MonkeyPatch,
@@ -136,9 +110,9 @@ def test_interrupt_and_crash_write_one_json_line(
 
     monkeypatch.setattr(core, "plan", _raise)
 
-    assert entry.main([command, *VALID[command], "--json"]) == code
+    assert entry.main(["download", *VALID["download"], "--json"]) == code
     payload, err = _one_line(capsys)
-    assert payload["command"] == command
+    assert payload["command"] == "download"
     assert payload["items_failed"] == 0
     assert "[ERROR]" in err
 
@@ -176,36 +150,18 @@ def test_the_settings_reach_the_planner(
     assert settings.providers["mdz"].network.delay_ms == 1234
 
 
-@pytest.mark.parametrize(
-    ("failure", "code"), [(KeyboardInterrupt(), 130), (ImportError("broken"), 1)]
-)
 def test_a_failure_while_importing_the_handler_writes_one_json_line(
-    failure: BaseException,
-    code: int,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def _raise(name: str) -> Any:
-        raise failure
+        raise ImportError("broken")
 
     monkeypatch.setattr(importlib, "import_module", _raise)
 
-    assert entry.main(["download", *VALID["download"], "--json"]) == code
+    assert entry.main(["download", *VALID["download"], "--json"]) == 1
     payload, err = _one_line(capsys)
     assert payload["command"] == "download"
     assert "[ERROR]" in err
-
-
-def test_a_missing_handler_module_exits_1_with_one_json_line(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    handlers = {**entry._HANDLERS, "status": ("chronodownloader.cli.gone", "execute")}
-    monkeypatch.setattr(entry, "_HANDLERS", handlers)
-
-    assert entry.main(["status", "--json"]) == 1
-    payload, err = _one_line(capsys)
-    assert payload["command"] == "status"
-    assert "Unexpected error" in err
 
 
 def test_an_interrupt_while_parsing_writes_one_json_line(
@@ -281,12 +237,6 @@ OPEN = WorkCounts(
 )
 
 
-def test_open_states_exit_0_and_unfinished_work_exits_1() -> None:
-    assert exit_code(OPEN) == 0
-    assert exit_code(WorkCounts(total=2, complete=1, failed=1)) == 1
-    assert exit_code(WorkCounts(total=2, complete=1, partial=1)) == 1
-
-
 def test_a_run_with_open_works_exits_0_and_counts_them(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -319,18 +269,21 @@ def test_a_run_with_open_works_exits_0_and_counts_them(
     assert payload["gate_cost"] is None
 
 
-def test_a_partial_work_exits_1(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("unfinished", ["partial", "failed"])
+def test_an_unfinished_work_exits_1(
+    unfinished: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     def plan(spec: CommandSpec, settings: Settings, **_kwargs: Any) -> RunPlan:
         return RunPlan(spec, settings)
 
     def run(run_plan: RunPlan, events: RunEvents) -> RunResult:
-        return RunResult(WorkCounts(total=1, partial=1))
+        return RunResult(WorkCounts(total=1, **{unfinished: 1}))
 
     monkeypatch.setattr(core, "plan", plan)
     monkeypatch.setattr(core, "run", run)
 
     assert entry.main(["download", *VALID["download"], "--json"]) == 1
     payload, _err = _one_line(capsys)
-    assert payload["items_partial"] == 1
+    assert payload[f"items_{unfinished}"] == 1

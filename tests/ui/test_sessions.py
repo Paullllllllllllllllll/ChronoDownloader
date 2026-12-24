@@ -18,7 +18,7 @@ from rich.console import Console
 from chronodownloader import run as core
 from chronodownloader._core import PageCheck, VerifiedWork, VerifyReport
 from chronodownloader.matching.answers import PageAnswer
-from chronodownloader.output.store import read_files, read_work_status
+from chronodownloader.output.store import read_work_status
 from chronodownloader.settings import load
 from chronodownloader.spec import DOWNLOAD_OPTIONS, resolve_download
 from chronodownloader.ui import progress as progress_module
@@ -33,6 +33,7 @@ from tests.run.support import (
     wiring,
     write_csv,
 )
+from tests.support.database import read_files
 from tests.support.testing import KEEP, ScriptedPrompter
 from tests.ui.support import WORKS, console
 

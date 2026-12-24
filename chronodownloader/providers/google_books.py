@@ -1,15 +1,10 @@
 """Google Books: volume search, direct PDF or EPUB files and page images.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/google_books.py`` on
-19.10.2026. The four query variants times the viewability filters, the
-``free_only``, ``prefer``, ``allow_drm`` and ``max_files`` options, the page
-image URLs and the placeholder detection carry over. Changed: a failed
-search request no longer reads as "no results": a variant that fails moves
-on to the next one, and when no variant finds a volume the last failure is
-raised (v1.30.3 reported a 503 storm as "no items found"). A placeholder
+The API can answer every query of a search with 503. A query variant that
+fails therefore moves on to the next one, and when no variant finds a volume
+the last failure is raised instead of reading as "no results". A placeholder
 page is recognized before it is kept, so it is never charged to the size
-budget and stays missing in the result. The cover image fallback, which
-never counted as content, is gone.
+budget and stays missing in the result.
 
 ``max_files`` bounds the direct download links tried for the volume's one
 rendering; the page limit is the run's ``max_pages`` (the provider default

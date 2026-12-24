@@ -1,15 +1,7 @@
-"""Tests for options/wizard.py and the scripted prompter in tests/support.
-
-Ported from the shared ``tests/common/test_wizard.py`` (AutoExcerpter v1.0.0);
-the test of the removed ``access_line`` is left out.
-"""
+"""The wizard: navigation, answer state, markers, review and clipboard."""
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
-import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -37,11 +29,8 @@ from chronodownloader.options.wizard import (
     Step,
     StepContext,
     Wizard,
-    command_display,
-    command_line,
     copy_to_clipboard,
     option_validator,
-    quote_word,
     render_review,
 )
 from tests.support.testing import KEEP, ScriptedPrompter, ScriptError
@@ -72,9 +61,7 @@ def _table() -> OptionTable:
                 default=("md", "sqlite"),
             ),
             Option("model", "--model", "model", default="m1"),
-            Option(
-                "summary_model", "--summary-model", "summary model", fallback="model"
-            ),
+            Option("summary_model", "--summary-model", "summary model"),
             Option("workers", "--workers", "workers", type=int, default=4),
         ]
     )
@@ -182,13 +169,12 @@ def _wizard(
     defaults: dict[str, Any] | None = None,
     review: Callable[[State], Review] = _review,
     command: Callable[[State], Sequence[str]] | None = _command,
-    extensions: Sequence[Step] = (),
 ) -> tuple[Wizard, ScriptedPrompter]:
     prompter = ScriptedPrompter(answers)
     wizard = Wizard(
         State(_table(), defaults),
         prompter,
-        [*STEPS, *extensions],
+        STEPS,
         title="Tool",
         task="new run",
         review=review,
@@ -312,22 +298,6 @@ class TestNavigation:
         assert "summary_model" not in outcome.answers
         assert outcome.answers["summarize"] is False
 
-    def test_extension_steps_come_before_the_review(self) -> None:
-        extra = Step(
-            "workers",
-            "Workers",
-            ask=lambda ctx: ctx.text_option("workers", "Workers:"),
-            sets=("workers",),
-        )
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", False, KEEP, "8", "run"], extensions=[extra]
-        )
-        with prompter:
-            outcome = wizard.run()
-
-        assert outcome.answers["workers"] == 8
-        assert _headers(prompter)[-1] == "Tool | new run   step 5"
-
     def test_step_validation(self) -> None:
         bad = Step("x", "X", ask=lambda ctx: DONE, sets=("missing",))
         with pytest.raises(OptionError):
@@ -413,19 +383,6 @@ class TestState:
 
         assert state.answers == {"output": Path("x")}
 
-    def test_fallback_chain(self) -> None:
-        state = State(_table())
-        state.set("model", "x")
-        assert state.value("summary_model") == "x"
-
-        state.set("summary_model", "x")
-        assert "summary_model" not in state.answers
-        state.set("summary_model", "y")
-        assert state.answers["summary_model"] == "y"
-
-        state.clear("summary_model")
-        assert state.value("summary_model") == "x"
-
     def test_lists_are_stored_as_tuples(self) -> None:
         state = State(_table())
         state.set("formats", ["md", "sqlite"])
@@ -438,11 +395,6 @@ class TestState:
             State(_table()).set("nope", 1)
         with pytest.raises(OptionError):
             State(_table(), answers={"nope": 1})
-
-    def test_part_flags_settings_defaults(self) -> None:
-        state = State(_table(), {"model": "big"})
-        assert state.part("model", "big") == Part("big", True)
-        assert state.part("workers", "4") == Part("4", False)
 
     def test_option_validator(self) -> None:
         validate = option_validator(_table()["workers"])
@@ -467,16 +419,6 @@ class TestMarkers:
             line.startswith("? Output folder: [o (s)]") for line in prompter.lines
         )
         assert "  model    big (s) | workers 4" in prompter.lines
-
-    def test_a_changed_value_loses_its_marker(self) -> None:
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", True, KEEP, KEEP, "quit"],
-            defaults={"output": Path("o")},
-        )
-        with prompter:
-            wizard.run()
-
-        assert "  output   beside input" in prompter.lines
 
     def test_checked_settings_items_are_marked(self) -> None:
         wizard, prompter = _wizard(
@@ -525,22 +467,6 @@ class TestReview:
             "",
             "Equivalent command unavailable: bad",
         ]
-
-    def test_copy_returns_the_command(self) -> None:
-        wizard, prompter = _wizard(["a.pdf", "beside", False, KEEP, "copy"])
-        with prompter:
-            outcome = wizard.run()
-
-        assert outcome.action is Decision.COPY
-        assert outcome.command == (
-            "tool",
-            "run",
-            "--input",
-            "a.pdf",
-            "--beside-input",
-            "--no-summarize",
-        )
-        assert "Equivalent command:" in prompter.lines
 
     def test_command_error_is_shown_and_withholds_copy(self) -> None:
         def broken(state: State) -> list[str]:
@@ -675,203 +601,6 @@ class TestReview:
 
         assert outcome.action is Decision.QUIT
         assert prompter.lines.count("? Start:") == 3
-
-    def test_quit(self) -> None:
-        wizard, prompter = _wizard(["a.pdf", "beside", False, KEEP, "quit"])
-        with prompter:
-            outcome = wizard.run()
-
-        assert outcome.action is Decision.QUIT
-        assert outcome.answers["input"] == Path("a.pdf")
-
-
-class TestScriptedPrompter:
-    def test_transcript_layout(self) -> None:
-        wizard, prompter = _wizard(
-            ["a.pdf", "beside", BACK, "beside", KEEP, KEEP, KEEP, "run"],
-            defaults={"model": "big"},
-        )
-        with prompter:
-            wizard.run()
-
-        assert prompter.transcript == "\n".join(
-            [
-                "",
-                "Tool | new run   step 1",
-                "? Input (file or folder): a.pdf",
-                "",
-                "Tool | new run   step 2",
-                "? Output:",
-                " > Beside the input",
-                "   A folder",
-                "   Back",
-                "  answer: Beside the input",
-                "",
-                "Tool | new run   step 3",
-                "? Summarize?",
-                " > Yes",
-                "   No",
-                "   Back",
-                "  answer: Back",
-                "",
-                "Tool | new run   step 2",
-                "? Output:",
-                " > Beside the input",
-                "   A folder",
-                "   Back",
-                "  answer: Beside the input",
-                "",
-                "Tool | new run   step 3",
-                "? Summarize?",
-                " > Yes",
-                "   No",
-                "   Back",
-                "  answer: Yes",
-                "",
-                "Tool | new run   step 4",
-                "? Summary model: [big (s)] big",
-                "",
-                "Tool | new run   step 5",
-                "? Formats:",
-                "   [x] Markdown",
-                "   [ ] Word",
-                "   [x] SQLite",
-                "   [ ] Back",
-                "  answer: Markdown, SQLite",
-                "",
-                "Review" + " " * 46 + "(s) = from settings defaults",
-                "  input    a.pdf",
-                "  output   beside input",
-                "  model    big (s) | workers 4",
-                "",
-                "Equivalent command:",
-                "  tool run --input a.pdf --beside-input",
-                "? Start:",
-                " > Run",
-                "   Edit a step",
-                "   Copy command and quit",
-                "   Quit",
-                "   Back",
-                "  answer: Run",
-                "",
-            ]
-        )
-
-    def test_an_answer_not_offered_names_the_question(self) -> None:
-        prompter = ScriptedPrompter(["z"])
-        with pytest.raises(ScriptError, match="'Pick'.*'z'"):
-            prompter.select("Pick", [Choice("a", "A")])
-
-    def test_running_out_of_answers_fails(self) -> None:
-        with pytest.raises(ScriptError, match="no answer left for 'Name'"):
-            ScriptedPrompter([]).text("Name")
-
-    def test_unused_answers_fail(self) -> None:
-        with pytest.raises(ScriptError, match="unused"), ScriptedPrompter(["x"]):
-            pass
-
-    def test_validator_rejection_fails(self) -> None:
-        prompter = ScriptedPrompter(["bad"])
-        with pytest.raises(ScriptError, match="rejected: no"):
-            prompter.path("Input", validate=lambda text: "no")
-
-    def test_text_back_and_keep(self) -> None:
-        prompter = ScriptedPrompter(["<", KEEP, BACK])
-        assert prompter.text("A", validate=lambda text: "never") is BACK
-        assert prompter.text("B", default="d") == "d"
-        assert prompter.text("C") is BACK
-
-    def test_checkbox_checks_values(self) -> None:
-        prompter = ScriptedPrompter([["z"], "a", BACK, KEEP])
-        choices = [Choice("a", "A"), Choice("b", "B")]
-        with pytest.raises(ScriptError, match="'z' is not one of"):
-            prompter.checkbox("Pick", choices)
-        with pytest.raises(ScriptError, match="expected a list"):
-            prompter.checkbox("Pick", choices)
-        assert prompter.checkbox("Pick", choices) is BACK
-        assert prompter.checkbox("Pick", choices, checked=["b"]) == ["b"]
-
-
-class TestCommand:
-    @pytest.mark.parametrize(
-        ("word", "windows", "quoted"),
-        [
-            ("plain", True, "plain"),
-            ("with space", True, "'with space'"),
-            ('say "hi"', True, "'say \"hi\"'"),
-            ("C:\\dir with space\\", True, "'C:\\dir with space\\'"),
-            ("C:\\plain\\path", True, "C:\\plain\\path"),
-            ("", True, "''"),
-            ("it's", True, "'it''s'"),
-            ("it\u2019s", True, "'it\u2019\u2019s'"),
-            ("a;b", True, "'a;b'"),
-            ("$HOME", True, "'$HOME'"),
-            ("back`tick", True, "'back`tick'"),
-            ("-x.y", True, "'-x.y'"),
-            ("--formats", True, "--formats"),
-            ("md,sqlite", True, "md,sqlite"),
-            ("plain", False, "plain"),
-            ("with space", False, "'with space'"),
-            ("it's", False, "'it'\"'\"'s'"),
-            ("a\\b", False, "'a\\b'"),
-        ],
-    )
-    def test_quote_word(self, word: str, windows: bool, quoted: str) -> None:
-        assert quote_word(word, windows=windows) == quoted
-
-    def test_command_line(self) -> None:
-        words = ["tool", "run", "--input", "C:\\a b\\x.pdf"]
-        assert command_line(words, windows=True) == "tool run --input 'C:\\a b\\x.pdf'"
-        assert command_line(words, windows=False) == (
-            "tool run --input 'C:\\a b\\x.pdf'"
-        )
-
-    def test_display_keeps_flags_with_their_values(self) -> None:
-        words = [
-            "tool",
-            "run",
-            "--input",
-            "C:\\scans\\cookbook 1791",
-            "--model",
-            "gpt-5.6-terra",
-            "--beside-input",
-            "--reasoning-effort",
-            "high",
-            "--formats",
-            "md,sqlite",
-        ]
-        lines = command_display(words, width=50, windows=True)
-
-        assert lines == [
-            "  tool run --input 'C:\\scans\\cookbook 1791'",
-            "    --model gpt-5.6-terra --beside-input",
-            "    --reasoning-effort high --formats md,sqlite",
-        ]
-
-    def test_display_of_a_short_command_is_one_line(self) -> None:
-        assert command_display(["tool", "ui"], windows=False) == ["  tool ui"]
-
-    @pytest.mark.skipif(shutil.which("pwsh") is None, reason="needs PowerShell 7")
-    def test_powershell_passes_the_quoted_words_unchanged(self, tmp_path: Path) -> None:
-        words = ["C:\\a b\\x.pdf", "a;b", "$HOME", "back`tick", 'say "hi"']
-        words += ["it's", "it\u2019s", "", "--model=-x", "-x.y", "@list", "<tmp>"]
-        probe = tmp_path / "argv.py"
-        probe.write_text(
-            "import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8"
-        )
-        script = tmp_path / "paste.ps1"
-        line = command_line([sys.executable, str(probe), *words], windows=True)
-        script.write_text("& " + line + "\n", encoding="utf-8")
-        result = subprocess.run(
-            ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(script)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-            timeout=60,
-        )
-        assert result.returncode == 0, result.stderr
-        assert json.loads(result.stdout.strip().splitlines()[-1]) == words
 
 
 class TestClipboard:

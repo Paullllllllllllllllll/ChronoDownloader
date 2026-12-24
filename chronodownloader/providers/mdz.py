@@ -1,12 +1,8 @@
 """MDZ (Münchener DigitalisierungsZentrum): JSON search, IIIF downloads.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/mdz.py`` on 19.10.2026.
-Search asks the website's JSON API for digitized items; downloads fetch the
-IIIF Presentation v2 manifest, else the v3 one. Changed: highlight tags are
-stripped and HTML entities decoded in titles and creators at parse time
-(v1.30.3 left ``<em>`` in creators and ``&apos;`` and ``&amp;`` in both);
-a failed request, or an answer that is not the API's JSON, raises instead of
-yielding no results.
+Search asks the website's JSON API for digitized items; its titles and
+creators carry highlight tags and HTML entities, which are removed at parse
+time. Downloads fetch the IIIF Presentation v2 manifest, else the v3 one.
 """
 
 from __future__ import annotations

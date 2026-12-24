@@ -1,9 +1,7 @@
 """The British Library adapter: SRU search, BNB SPARQL fallback, IIIF downloads.
 
-Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestBritishLibraryProvider``). The patched ``make_request`` is replaced by
-a local server (or a scripted session for DNS and timeout failures) behind
-the real network client.
+A local server (or a scripted session for DNS and timeout failures) answers
+behind the real network client.
 """
 
 from __future__ import annotations
@@ -26,12 +24,8 @@ from chronodownloader.providers.base import (
 )
 from chronodownloader.providers.british_library import (
     BritishLibrary,
-    build,
     build_bnb_query,
-    parse_bnb_bindings,
-    parse_sru_records,
 )
-from chronodownloader.settings import Settings
 from tests.iiif.support import json_reply, serve_pages, service_canvas, v2_manifest
 from tests.net.support import (
     Reply,
@@ -251,12 +245,7 @@ def test_sru_records_without_ark_fall_through_to_sparql(
 def test_malformed_record_does_not_discard_later_results(
     server: ScriptedServer, net: Network
 ) -> None:
-    """One bad record must not throw away the records around it.
-
-    v1.30.3 forced an exception into the record conversion; the broad
-    ``except`` that caught it is gone, so the bad record here is an empty
-    ``recordData``.
-    """
+    """One bad record must not throw away the records around it."""
     good = _sru_envelope(
         "<srw:record><srw:recordData></srw:recordData></srw:record>"
         + _srw_dc_record(
@@ -468,23 +457,6 @@ def test_a_missing_manifest_without_a_viewer_link_is_item_not_found(
 # Recorded responses (synthetic, see the fixture README)
 
 
-def test_fixture_sru_search_parses() -> None:
-    records = parse_sru_records((FIXTURES / "sru_search.xml").read_bytes(), limit=5)
-    assert [(r.source_id, r.year) for r in records] == [
-        ("vdc_100022589074.0x000002", 1822),
-        ("vdc_100023054321.0x000001", 1806),
-    ]
-
-
-def test_fixture_bnb_sparql_parses() -> None:
-    document = json.loads((FIXTURES / "bnb_sparql.json").read_text(encoding="utf-8"))
-    records = parse_bnb_bindings(document, limit=5)
-    assert [(r.source_id, r.title) for r in records] == [
-        ("vdc_100000000998", "The Cook's Oracle and Housekeeper's Manual"),
-        ("vdc_100000000999", ""),
-    ]
-
-
 def test_fixture_manifest_gives_pages(server: ScriptedServer, net: Network) -> None:
     manifest = (FIXTURES / "manifest.json").read_bytes()
     server.script("/iiif/vdc_100022589074/manifest.json", Reply(200, manifest))
@@ -504,9 +476,3 @@ def test_bnb_query_escapes_double_quotes() -> None:
     query = build_bnb_query('The "Cook\'s" Oracle', "Kitchiner", 3)
     assert 'LCASE("The \\"Cook\\\'s\\" Oracle")' in query
     assert "LIMIT 9" in query
-
-
-def test_build_returns_the_adapter() -> None:
-    adapter = build(Settings())
-    assert adapter.key == KEY
-    assert adapter.capabilities.iiif

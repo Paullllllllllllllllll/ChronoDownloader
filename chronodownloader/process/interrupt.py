@@ -4,10 +4,6 @@ Python's default for ``SIGBREAK`` ends the process at once, which would leave
 an interrupted run's works blocked until their leases expire. With
 :func:`install_break_handler` the run releases its leases and records its end,
 as it does on Ctrl+C.
-
-Copied from ChronoTranscriber v1.0.0 ``common/interrupt.py`` on 19.10.2026;
-nothing removed. The docstrings describe the synchronous core of this tool
-instead of an ``asyncio`` event loop.
 """
 
 from __future__ import annotations

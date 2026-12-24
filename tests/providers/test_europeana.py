@@ -1,13 +1,4 @@
-"""The Europeana adapter: search parsing, manifest keys, downloads, fixtures.
-
-Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestEuropeanaProvider``, the Europeana cases of ``TestQuotedQueryEscaping``
-and ``TestPageImageLoopConsolidation``), ``tests/unit/test_provider_parsing.py``
-(``test_europeana_title_is_never_built_into_a_manifest_url``) and
-``tests/unit/test_provider_metadata.py``
-(``test_europeana_reads_year_and_drops_the_provider_sentinel``). The record
-fallback's previews no longer complete a download.
-"""
+"""The Europeana adapter: search parsing, manifest keys, downloads, fixtures."""
 
 from __future__ import annotations
 
@@ -217,8 +208,7 @@ def test_a_refused_search_raises_instead_of_returning_nothing() -> None:
 
 
 def test_recorded_search_response_parses() -> None:
-    """Live response of 19.10.2026 for the title clause of baseline work 6684
-    (the baseline's title-and-creator query returned no records)."""
+    """Recorded live response to a title-only query."""
     response = fixture_json(KEY, "search.json")
     assert response["apikey"] == "REDACTED"
     records, _session = _search(
@@ -333,26 +323,6 @@ def test_pages_go_through_the_shared_loop_under_the_europeana_key(
         "p00002.jpg",
     ]
     assert {reservation.provider for reservation in coordinator.reservations} == {KEY}
-
-
-def test_direct_image_urls_go_through_the_shared_loop(tmp_path: Path) -> None:
-    """No Image API service: the whole-image URLs are downloaded instead."""
-    manifest = v2_manifest(
-        direct_canvas("https://img.example/1.jpg"),
-        direct_canvas("https://img.example/2.jpg"),
-    )
-    session = RoutedSession(
-        {MANIFEST_1X: json_route(manifest), "https://img.example/": jpeg_route()}
-    )
-    result = _download(
-        EuropeanaProvider("KEY"),
-        _record("EU1", MANIFEST_1X),
-        session,
-        tmp_path,
-        format="images",
-    )
-    assert result.complete
-    assert "https://img.example/2.jpg" in session.urls()
 
 
 def _empty_manifest_routes(record: dict[str, Any]) -> dict[str, Any]:
@@ -472,8 +442,8 @@ def test_a_linked_gallica_record_resolves_to_gallicas_manifest() -> None:
 def test_recorded_gallica_backed_manifest_leaves_the_work_missing(
     tmp_path: Path,
 ) -> None:
-    """Baseline 6684 before the Gallica route: the Europeana manifest's page
-    is served by Gallica, which refuses it (403). The refusal is counted as
+    """A Europeana manifest whose page Gallica refuses (403): the refusal
+    is counted as
     ``blocked`` on Gallica's breaker and the page is missing with cause
     ``blocked``; the record's thumbnail is only a preview."""
     coordinator = FakeCoordinator()

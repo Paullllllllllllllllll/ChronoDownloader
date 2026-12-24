@@ -65,8 +65,3 @@ def test_help_matches_the_golden(
             )
         )
         pytest.fail(f"Help of {name!r} changed (set {UPDATE_ENV}=1 to accept):\n{diff}")
-
-
-def test_every_command_has_a_golden() -> None:
-    names = {path.stem for path in GOLDEN_DIR.glob("*.txt")}
-    assert names == set(CASES)

@@ -4,14 +4,6 @@
 the key in every error. The block readers parse ``state_dir`` and
 ``logs_dir``; a tool builds its other blocks from the reader's methods with
 its own code defaults. A missing key keeps the default.
-
-Copied from ChronoTranscriber v1.0.0 ``common/settings_schema.py`` on
-19.10.2026, trimmed: removed the LLM blocks and their constants
-(``api_keys``, ``endpoints``, ``timeouts``, ``rate_limits``, ``retry``,
-``concurrency``, ``images``, ``prompt_caching``), the extra-block seam
-(``BlockParser``, ``check_blocks``, ``read_extensions``) and
-``Reader.command``. Changed: :meth:`Reader.number` refuses NaN and the
-infinities.
 """
 
 from __future__ import annotations

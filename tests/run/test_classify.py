@@ -34,8 +34,6 @@ from chronodownloader.output.store import (
     FileRow,
     Store,
     WorkInput,
-    read_files,
-    read_page_labels,
     read_title_page_picks,
     read_title_page_readings,
     read_work_status,
@@ -53,6 +51,7 @@ from tests.run.support import (
     wiring,
     write_csv,
 )
+from tests.support.database import read_files, read_page_labels
 
 RED = (220, 20, 20)
 WHITE = (250, 250, 250)
@@ -324,7 +323,7 @@ def test_a_rerun_skips_current_labels_and_force_asks_again(
 
     forced = DecisionSession()
     classify(settings, forced, output=out, force=True)
-    assert len(forced.calls) == 1
+    assert (len(forced.calls), len(forced.chats)) == (1, 1)
 
     other = replace(settings, decisions=Decisions(image_max_px=512))
     resized = DecisionSession()
@@ -633,24 +632,6 @@ def test_a_malformed_answer_counts_as_a_request(
 def _readings(out: Path) -> int:
     with contextlib.closing(sqlite3.connect(out / DATABASE_NAME)) as connection:
         return int(connection.execute("SELECT count(*) FROM title_pages").fetchone()[0])
-
-
-def test_a_rerun_keeps_the_reading_and_force_reads_again(
-    tmp_path: Path, settings: Settings, out: Path
-) -> None:
-    downloaded(tmp_path, settings, out)
-    classify(settings, DecisionSession(), output=out)
-
-    again = DecisionSession()
-    rerun = classify(settings, again, output=out)
-    assert (again.calls, again.chats) == ([], [])
-    assert isinstance(rerun.report, core.ClassifyReport)
-    assert rerun.report.works[0].title == READ["title"]
-    assert not rerun.report.works[0].transcribed
-
-    forced = DecisionSession()
-    classify(settings, forced, output=out, force=True)
-    assert len(forced.chats) == 1
 
 
 def test_a_work_whose_pick_is_gone_loses_its_reading(

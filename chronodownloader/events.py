@@ -15,7 +15,6 @@ __all__ = [
     "CandidateJudged",
     "Decision",
     "Downloaded",
-    "NullEvents",
     "RunEvents",
     "StatusChanged",
     "WorkStarted",
@@ -112,25 +111,3 @@ class RunEvents(Protocol):
 
     def warning(self, message: str) -> None:
         """Report a warning."""
-
-
-class NullEvents:
-    """Drop every event."""
-
-    def work_started(self, event: WorkStarted) -> None:
-        """Ignore the event."""
-
-    def candidate_found(self, event: CandidateFound) -> None:
-        """Ignore the event."""
-
-    def candidate_judged(self, event: CandidateJudged) -> None:
-        """Ignore the event."""
-
-    def downloaded(self, event: Downloaded) -> None:
-        """Ignore the event."""
-
-    def status_changed(self, event: StatusChanged) -> None:
-        """Ignore the event."""
-
-    def warning(self, message: str) -> None:
-        """Ignore the warning."""

@@ -127,7 +127,6 @@ from .impersonation import (
 )
 from .payload import (
     HEAD_BYTES,
-    content_disposition_filename,
     extension_for_content_type,
     magic_mismatch,
     parse_content_length,
@@ -251,7 +250,6 @@ class RequestOptions(TypedDict, total=False):
     json: Any
     data: Any
     timeout_s: float | None
-    allow_redirects: bool
     slot: SlotToken | None
     pace_s: float
     quota: bool
@@ -283,7 +281,6 @@ class DownloadOutcome:
     size: int
     content_type: str
     extension: str
-    filename: str | None
     url: str
     insecure: bool
     quota_charged: bool = False
@@ -368,7 +365,6 @@ class _Call:
     json: Any
     data: Any
     timeout_s: float
-    follow_redirects: bool
     stream: bool
     slot: SlotToken | None
     quota: AnnasQuota | None
@@ -402,7 +398,6 @@ def _answer_key(call: _Call) -> Hashable | None:
         call.url,
         params,
         tuple(sorted(call.headers.items())),
-        call.follow_redirects,
         call.final_statuses,
     )
 
@@ -765,7 +760,6 @@ class Network:
             json=options.get("json"),
             data=options.get("data"),
             timeout_s=policy.timeout_s if timeout_s is None else float(timeout_s),
-            follow_redirects=bool(options.get("allow_redirects", True)),
             stream=stream,
             slot=options.get("slot"),
             quota=quota,
@@ -881,7 +875,7 @@ class Network:
                     )
                 except requests.exceptions.RequestException as exc:
                     return _Outcome(classify_exception(exc), credentialed, current)
-                if call.follow_redirects and response.is_redirect:
+                if response.is_redirect:
                     with response:
                         following = hop.redirected(response)
                 else:
@@ -1197,7 +1191,6 @@ def _stream_body(
         size=size,
         content_type=content_type,
         extension=extension_for_content_type(content_type) or sniff_extension(head),
-        filename=content_disposition_filename(headers.get("Content-Disposition")),
         url=redact_url(response.url),
         insecure=insecure,
     )

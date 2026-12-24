@@ -1,7 +1,4 @@
-"""Tests for options/prompts.py: questionary prompts driven through a pipe.
-
-Ported from the shared ``tests/common/test_prompts.py`` (AutoExcerpter v1.0.0).
-"""
+"""The questionary prompter driven through a pipe."""
 
 from __future__ import annotations
 

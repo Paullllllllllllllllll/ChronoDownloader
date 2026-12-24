@@ -378,10 +378,7 @@ PROVIDER_DEFAULTS: Mapping[str, ProviderSettings] = MappingProxyType(
         ),
     }
 )
-"""The built-in profile of each provider: the code values of its block.
-
-Phase 3 of the v1.0.0 rewrite moves each profile into its provider class.
-"""
+"""The built-in profile of each provider: the code values of its block."""
 
 
 TEXT_SCORE_MAX = 123.5

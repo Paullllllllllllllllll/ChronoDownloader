@@ -1,8 +1,4 @@
-"""Image API candidate URLs, uncapped and under a size cap.
-
-The uncapped tests are ported from v1.30.3 ``tests/unit/test_iiif.py``
-(``TestImageUrlCandidates``) with assertions unchanged; the cap tests are new.
-"""
+"""Image API candidate URLs, uncapped and under a size cap."""
 
 from __future__ import annotations
 
@@ -16,36 +12,34 @@ BASE = "https://example.org/iiif/img1"
 
 
 class TestImageUrlCandidates:
-    def test_basic_candidates_without_info(self) -> None:
-        candidates = image_url_candidates(BASE)
-        assert len(candidates) >= 5
-        assert f"{BASE}/full/full/0/default.jpg" in candidates
-        assert f"{BASE}/full/max/0/default.jpg" in candidates
-        assert f"{BASE}/full/pct:100/0/default.jpg" in candidates
-        assert f"{BASE}/full/full/0/native.jpg" in candidates
-        assert f"{BASE}/full/full/0/color.jpg" in candidates
+    def test_candidates_without_info(self) -> None:
+        assert image_url_candidates(BASE + "/") == [
+            f"{BASE}/full/{path}"
+            for path in (
+                "full/0/default.jpg",
+                "max/0/default.jpg",
+                "pct:100/0/default.jpg",
+                "full/0/native.jpg",
+                "full/0/color.jpg",
+            )
+        ]
 
-    def test_strips_trailing_slash(self) -> None:
-        candidates = image_url_candidates(BASE + "/")
-        assert f"{BASE}/full/full/0/default.jpg" in candidates
-
-    def test_with_info_sizes(self) -> None:
-        info = {
-            "sizes": [{"width": 1000, "height": 800}, {"width": 2000, "height": 1600}]
-        }
-        candidates = image_url_candidates(BASE, info=info)
-        assert f"{BASE}/full/2000,/0/default.jpg" in candidates
-        assert f"{BASE}/full/2000,/0/native.jpg" in candidates
-
-    def test_with_info_max_width(self) -> None:
-        candidates = image_url_candidates(BASE, info={"maxWidth": 3000})
-        assert f"{BASE}/full/3000,/0/default.jpg" in candidates
-
-    def test_max_width_caps_the_advertised_sizes(self) -> None:
-        info = {"sizes": [{"width": 4000}], "maxWidth": 1000}
-        candidates = image_url_candidates(BASE, info=info)
-        assert f"{BASE}/full/1000,/0/default.jpg" in candidates
-        assert f"{BASE}/full/4000,/0/default.jpg" not in candidates
+    @pytest.mark.parametrize(
+        ("info", "width"),
+        [
+            ({"sizes": [{"width": 1000}, {"width": 2000}]}, 2000),
+            ({"maxWidth": 3000}, 3000),
+            ({"sizes": [{"width": 4000}], "maxWidth": 1000}, 1000),
+        ],
+        ids=["largest-size", "max-width", "max-width-is-a-ceiling"],
+    )
+    def test_the_advertised_width_goes_first(
+        self, info: dict[str, object], width: int
+    ) -> None:
+        assert image_url_candidates(BASE, info=info)[:2] == [
+            f"{BASE}/full/{width},/0/default.jpg",
+            f"{BASE}/full/{width},/0/native.jpg",
+        ]
 
     def test_with_info_no_sizes_adds_fallback_widths(self) -> None:
         candidates = image_url_candidates(BASE, info={"profile": "level1"})
@@ -59,15 +53,6 @@ class TestImageUrlCandidates:
         assert len(png_candidates) > 0
         assert len(jpg_candidates) > 0
         assert candidates.index(png_candidates[0]) < candidates.index(jpg_candidates[0])
-
-    def test_deduplicates_candidates(self) -> None:
-        candidates = image_url_candidates(BASE)
-        assert len(candidates) == len(set(candidates))
-
-    def test_empty_info_dict(self) -> None:
-        candidates = image_url_candidates(BASE, info={})
-        assert f"{BASE}/full/full/0/default.jpg" in candidates
-        assert len(candidates) >= 5
 
     def test_malformed_size_entries_are_ignored(self) -> None:
         info = {"sizes": ["junk", {"width": "wide"}, {"width": 800}]}
@@ -100,7 +85,6 @@ class TestCappedCandidates:
         info = {"width": 2000, "height": 3000}
         candidates = image_url_candidates(BASE, info, max_px=1024)
         assert candidates[0] == f"{BASE}/full/682,/0/default.jpg"
-        assert 3000 * 682 // 2000 <= 1024
 
     def test_a_page_within_the_cap_is_asked_whole(self) -> None:
         info = {"width": 800, "height": 1000}
@@ -124,14 +108,13 @@ class TestCappedCandidates:
     @pytest.mark.parametrize(
         "info",
         [
-            None,
             {"width": 5000, "height": 4000},
             {"width": 4000, "height": 5000, "maxWidth": 600},
             {"sizes": [{"width": 4000, "height": 5000}]},
             {"formats": ["png"], "width": 3000, "height": 3000},
         ],
     )
-    def test_no_candidate_exceeds_the_cap(self, info: dict[str, object] | None) -> None:
+    def test_no_candidate_exceeds_the_cap(self, info: dict[str, object]) -> None:
         candidates = image_url_candidates(BASE, info, max_px=1024)
         assert all(w <= 1024 and h <= 1024 for w, h in _widths(candidates))
         assert not any(

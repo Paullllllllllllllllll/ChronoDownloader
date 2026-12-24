@@ -17,7 +17,7 @@ rendering as ``rendering.pdf`` or ``rendering.epub``, metadata under
 matching layers; the lease-checked commit moves the staged files.
 
 Completeness. The result holds one :class:`Completeness` per part of the
-requested format (``--format``, decision D2): ``images`` lists the page
+requested format (``--format``): ``images`` lists the page
 items within the page limit, ``pdf`` the single rendering item. ``pdf``
 takes the item's rendering when it offers one, else its page images; when
 an offered rendering cannot be fetched the adapter falls back to the page
@@ -456,9 +456,8 @@ def item_id_from_url(provider: object, url: str) -> str | None:
     """Return the identifier of the item a library URL names, or None.
 
     The optional adapter hook ``item_id_from_url(url) -> str | None`` reads
-    the library's item, viewer and manifest URL shapes (ported from v1.30.3
-    ``api/identifier_resolver.py`` and ``api/iiif/_direct.py``); an adapter
-    without the hook resolves no URL.
+    the library's item, viewer and manifest URL shapes; an adapter without
+    the hook resolves no URL.
     """
     hook = getattr(provider, "item_id_from_url", None)
     if hook is None:
@@ -471,8 +470,8 @@ def item_manifest_url(provider: object, item_id: str) -> str | None:
     """Return the IIIF manifest URL of *provider*'s item *item_id*, or None.
 
     The optional adapter hook ``item_manifest_url(item_id) -> str | None``
-    builds it from the library's manifest address (v1.30.3
-    ``MANIFEST_TEMPLATES``); an adapter without the hook names none.
+    builds it from the library's manifest address; an adapter without the
+    hook names none.
     """
     hook = getattr(provider, "item_manifest_url", None)
     if hook is None:

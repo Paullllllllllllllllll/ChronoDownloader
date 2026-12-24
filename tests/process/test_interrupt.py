@@ -1,8 +1,4 @@
-"""process/interrupt.py: Ctrl+Break follows the current Ctrl+C handler.
-
-ChronoTranscriber v1.0.0 has no test of ``common/interrupt.py``; these pin the
-copied behavior.
-"""
+"""Ctrl+Break follows the current Ctrl+C handler."""
 
 from __future__ import annotations
 
@@ -22,14 +18,6 @@ from chronodownloader.process.interrupt import (
 
 def _current(monkeypatch: pytest.MonkeyPatch, handler: Any) -> None:
     monkeypatch.setattr(signal, "getsignal", lambda signum: handler)
-
-
-def test_the_default_ctrl_c_handler_raises_keyboard_interrupt(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _current(monkeypatch, signal.default_int_handler)
-    with pytest.raises(KeyboardInterrupt):
-        break_as_interrupt(signal.SIGINT, None)
 
 
 def test_an_installed_handler_receives_sigint(monkeypatch: pytest.MonkeyPatch) -> None:

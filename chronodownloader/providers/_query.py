@@ -1,8 +1,4 @@
-"""Query escaping, MODS readers and year parsing shared by the adapters.
-
-The escapes and MODS readers are ported from v1.30.3
-``api/query_helpers.py``, behavior unchanged; :func:`parse_year` is new.
-"""
+"""Query escaping, MODS readers and year parsing shared by the adapters."""
 
 from __future__ import annotations
 

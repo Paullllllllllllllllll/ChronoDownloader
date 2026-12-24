@@ -10,7 +10,7 @@ import pytest
 
 from chronodownloader import run as core
 from chronodownloader.output.paths import inspect_dir
-from chronodownloader.output.store import read_work_candidates, read_work_status
+from chronodownloader.output.store import read_work_status
 from chronodownloader.settings import Settings
 from chronodownloader.spec import resolve_download, resolve_fetch, resolve_search
 from tests.run.support import (
@@ -22,6 +22,7 @@ from tests.run.support import (
     wiring,
     write_csv,
 )
+from tests.support.database import read_work_candidates
 
 COOK = record("mdz", "bsb1", "Le cuisinier françois", year=1651)
 COOK_IA = record("internet_archive", "ia1", "Cuisinier francois")

@@ -1,5 +1,5 @@
-"""Regressions of the v1.0.0 live round of 24.10.2026: one test per defect
-the run core fixes (D1, D3, D4, F2, N1)."""
+"""Regressions of the run core seen against real libraries: one test per
+defect."""
 
 from __future__ import annotations
 
@@ -58,12 +58,12 @@ def status(out: Path, entry_id: str) -> dict[str, Any]:
     return row
 
 
-def test_d1_a_download_without_files_falls_back_to_the_next_acceptable_candidate(
+def test_a_download_without_files_falls_back_to_the_next_acceptable_candidate(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
-    """DDB 6776 under Luna: the preferred copy offered no images; the next
-    accepted copy downloads. A work whose only copy yields nothing fails
-    with that copy's reason."""
+    """The preferred copy offers no images, so the next accepted copy
+    downloads. A work whose only copy yields nothing fails with that copy's
+    reason."""
     mdz = FakeProvider(
         "mdz",
         records={"cuisinier": [COOK], "kochbuch": [KOCH]},
@@ -96,13 +96,12 @@ def test_d1_a_download_without_files_falls_back_to_the_next_acceptable_candidate
     assert second["status_reason"] == "images: the item offers no page images"
 
 
-def test_n1_a_work_another_run_finished_since_planning_is_skipped(
+def test_a_work_another_run_finished_since_planning_is_skipped(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
-    """Item 4: of two concurrent downloads, one took works the other had
-    completed since planning, made a new attempt and staged their metadata
-    again. A plan made before another run finished its works now skips them
-    at the lease without a write."""
+    """A plan made before another run finished its works skips them at the
+    lease without a write, instead of making a new attempt and staging their
+    metadata again."""
     mdz = FakeProvider("mdz", records={"cuisinier": [COOK], "kochbuch": [KOCH]})
     ia = FakeProvider("internet_archive", records={"cuisinier": [COOK_IA]})
     judge = StubJudge({"mdz:bsb1": 0.97, "internet_archive:ia1": 0.5, "mdz:bsb2": 0.97})
@@ -132,12 +131,12 @@ def test_n1_a_work_another_run_finished_since_planning_is_skipped(
     assert sum("left it complete" in note for note in events.warnings) == 2
 
 
-def test_n3_only_blocked_takes_a_killed_holders_unfinished_work(
+def test_only_blocked_takes_a_killed_holders_unfinished_work(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
-    """Codex review: a work planned as ``blocked`` was re-checked at its
-    lease against ``--only blocked`` with its stored status (partial), so a
-    resume with ``--only blocked`` after a killed run skipped it."""
+    """Guards against a work planned as ``blocked`` being re-checked at its
+    lease with its stored status (partial), which made a resume with
+    ``--only blocked`` after a killed run skip it."""
     mdz = FakeProvider("mdz", records={"cuisinier": [COOK]})
     mdz.failing = {"p00002"}
     judge = StubJudge({"mdz:bsb1": 0.97})
@@ -166,9 +165,9 @@ def test_n3_only_blocked_takes_a_killed_holders_unfinished_work(
     assert status(out, "E1")["status"] == "complete"
 
 
-def test_d3_a_link_to_an_item_page_reads_the_items_manifest(settings: Settings) -> None:
-    """Row 6689 linked the MDZ viewer page; the link now resolves through
-    the adapter's hooks to the item's manifest, which names the record."""
+def test_a_link_to_an_item_page_reads_the_items_manifest(settings: Settings) -> None:
+    """A link to the MDZ viewer page resolves through the adapter's hooks to
+    the item's manifest, which names the record."""
     viewer = "https://www.digitale-sammlungen.de/view/bsb00027043"
     manifest = (
         "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00027043/manifest"
@@ -213,11 +212,11 @@ class _BreakerStopped(FakeProvider):
         )
 
 
-def test_d4_reasons_name_the_missing_items_and_the_open_breaker(
+def test_reasons_name_the_missing_items_and_the_open_breaker(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
-    """DDB's first fetch stopped on sbb_digital's breaker without naming it;
-    an item without images said only "incomplete"."""
+    """A stop on another provider's breaker names it, and an item without
+    images says so rather than only "incomplete"."""
     nothing = DownloadResult(
         "ddb", "WSV64", "images", (Completeness("images", (), ()),)
     )
@@ -242,10 +241,11 @@ def test_d4_reasons_name_the_missing_items_and_the_open_breaker(
     assert "circuit breaker open for sbb_digital (transient) until 20" in reason
 
 
-def test_f2_a_metadata_only_fetch_needs_review_and_exits_0(
+def test_a_metadata_only_fetch_needs_review_and_exits_0(
     settings: Settings, out: Path
 ) -> None:
-    """HathiTrust's unsupported download ended as failed with exit 1."""
+    """An unsupported download needs review; it is not a failed work with
+    exit 1."""
     resolution = resolve_fetch(
         {
             "output": out,

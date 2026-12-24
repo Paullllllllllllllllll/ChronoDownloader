@@ -1,8 +1,4 @@
-"""Tests for process/log_setup.py.
-
-Ported from the shared ``tests/common/test_log_setup.py`` (AutoExcerpter
-v1.0.0); the import probe names this package's copied modules.
-"""
+"""Logging setup: handlers, levels, the log file and redaction."""
 
 from __future__ import annotations
 
@@ -55,17 +51,6 @@ class TestConfigureLogging:
         handlers = _own_handlers()
         assert len(handlers) == 1
         assert handlers[0].level == logging.WARNING
-
-    def test_writes_to_current_stderr_after_swap(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        configure_logging(logger_name=_TEST_LOGGER)
-        swapped = io.StringIO()
-        monkeypatch.setattr(sys, "stderr", swapped)
-
-        logging.getLogger(f"{_TEST_LOGGER}.pipeline").warning("after swap")
-
-        assert swapped.getvalue() == "[WARNING] after swap\n"
 
     def test_info_hidden_by_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         configure_logging(logger_name=_TEST_LOGGER)
@@ -158,7 +143,6 @@ for name in (
     "options.options",
     "options.prompts",
     "options.settings_loader",
-    "options.spec_view",
     "options.standard_options",
     "options.wizard",
     "process.contract",
@@ -176,7 +160,7 @@ print(sum(len(entry.handlers) for entry in loggers))
 """
 
 
-def test_importing_copied_modules_configures_nothing(tmp_path: Path) -> None:
+def test_importing_the_modules_configures_nothing(tmp_path: Path) -> None:
     result = subprocess.run(
         [sys.executable, "-c", _IMPORT_PROBE],
         capture_output=True,

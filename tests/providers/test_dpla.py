@@ -1,11 +1,7 @@
 """The DPLA adapter: search parsing, dates, manifest discovery, fallbacks.
 
-Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestDplaProvider`` and ``test_dpla_uses_shared_loop_with_dpla_key``) and
-``tests/unit/test_provider_metadata.py`` (``TestDplaDisplayDate``). A
-record without a IIIF manifest is not downloadable through DPLA (v1.30.3
-returned True for its thumbnail); a fallback file after an empty manifest
-is a preview that never completes the download.
+A record without a IIIF manifest is not downloadable through DPLA; a fallback
+file after an empty manifest is a preview that never completes the download.
 """
 
 from __future__ import annotations
@@ -130,7 +126,7 @@ def test_search_without_a_key_raises_missing_api_key_and_sends_nothing() -> None
 
 
 def test_recorded_search_response_parses() -> None:
-    """Live response of 19.10.2026 for baseline work 3240."""
+    """Recorded live response."""
     records, _session = _search({SEARCH_URL: fixture_route(KEY, "search.json")})
     assert [record.source_id for record in records] == [
         "4727cb2d032c186ddbae1caed16a6221",
@@ -146,7 +142,7 @@ def test_recorded_search_response_parses() -> None:
     assert first.item_url == "http://catalog.hathitrust.org/Record/100158800"
     later = by_id["508d5d6ee58650960c805dd259c5d4c8"]
     assert later.year == 1730
-    # The thumbnail in "object" is no manifest; v1.30.3 reads no other field.
+    # The thumbnail in "object" is no manifest.
     assert later.iiif_manifest is None
     assert later.raw["object"] == "https://archive.org/services/img/b30510168"
 
@@ -154,20 +150,18 @@ def test_recorded_search_response_parses() -> None:
 # Dates
 
 
-def test_display_date_unwraps_the_list_and_the_object() -> None:
-    assert display_date([{"displayDate": "between 1958-1961"}]) == "between 1958-1961"
-    assert display_date({"displayDate": "1897"}) == "1897"
-
-
-def test_display_date_falls_back_to_begin() -> None:
-    assert display_date({"begin": "1897-01-01"}) == "1897-01-01"
-
-
-def test_display_date_bare_string_and_empties() -> None:
-    assert display_date("1789") == "1789"
-    assert display_date([]) is None
-    assert display_date(None) is None
-    assert display_date({"displayDate": "   "}) is None
+@pytest.mark.parametrize(
+    ("value", "date"),
+    [
+        ([{"displayDate": "between 1958-1961"}], "between 1958-1961"),
+        ({"begin": "1897-01-01"}, "1897-01-01"),
+        ("1789", "1789"),
+        ([], None),
+        ({"displayDate": "   "}, None),
+    ],
+)
+def test_display_date(value: Any, date: str | None) -> None:
+    assert display_date(value) == date
 
 
 # Download
@@ -243,9 +237,8 @@ def test_pages_go_through_the_shared_loop_under_the_dpla_key(tmp_path: Path) -> 
 def test_a_record_without_a_manifest_is_unsupported_and_names_its_library(
     tmp_path: Path,
 ) -> None:
-    """Live round D2, baseline 3240: the 1730 record holds only the
-    archive.org thumbnail in ``object`` (v1.30.3 recorded it as completed).
-    DPLA cannot download it; the error names where the item is held."""
+    """The record holds only an archive.org thumbnail in ``object``, which must
+    not count as completed; the error names where the item is held."""
     item = "508d5d6ee58650960c805dd259c5d4c8"
     details = fixture_json(KEY, f"item_{item}.json")
     shown_at = details["docs"][0]["isShownAt"]
@@ -262,8 +255,8 @@ def test_a_record_without_a_manifest_is_unsupported_and_names_its_library(
 
 
 def test_recorded_record_without_any_link_is_unsupported(tmp_path: Path) -> None:
-    """Baseline 3240's selected 1729 record points at a HathiTrust catalog
-    page: no manifest, no media, nothing of the work."""
+    """The record points at a HathiTrust catalog page: no manifest, no media,
+    nothing of the work."""
     item = "5c7a04f479ecfdae716e58c1dcb1e7e1"
     details = fixture_json(KEY, f"item_{item}.json")
     assert details["docs"][0]["id"] == item

@@ -1,12 +1,4 @@
-"""The DDB adapter: search parsing, authors, holding-library manifests.
-
-Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestDdbProvider``, ``test_ddb_strips_quotes_from_title_and_creator``,
-``test_ddb_uses_shared_loop_with_ddb_key``),
-``tests/unit/test_provider_parsing.py`` (``TestDdbManifestPatterns``, the DDB
-cases of ``TestPerRecordGuards``) and ``tests/unit/test_provider_metadata.py``
-(``TestDdbCreatorFromView``).
-"""
+"""The DDB adapter: search parsing, authors, holding-library manifests."""
 
 from __future__ import annotations
 
@@ -88,25 +80,6 @@ def _item_url(item: str) -> str:
 # Search
 
 
-def test_search_handles_non_list_view() -> None:
-    """A dict-valued or short "view" gives no creator, not an error."""
-    response = {
-        "results": [
-            {
-                "docs": [
-                    {"id": "abc", "label": "Kochbuch", "view": {"unexpected": 1}},
-                    {"id": "def", "label": "Backbuch", "view": ["a", "b"]},
-                ]
-            }
-        ]
-    }
-    records, _session = _search({SEARCH_URL: json_route(response)})
-    assert len(records) == 2
-    assert records[0].raw["title"] == "Kochbuch"
-    assert records[0].raw["creator"] is None
-    assert records[1].raw["creator"] is None
-
-
 def test_search_handles_list_label() -> None:
     response = {
         "results": [
@@ -180,7 +153,7 @@ def test_search_without_a_key_raises_missing_api_key_and_sends_nothing() -> None
 
 
 def test_recorded_search_response_parses() -> None:
-    """Live response of 19.10.2026 for baseline work 6776."""
+    """Recorded live response."""
     records, _session = _search({SEARCH_URL: fixture_route(KEY, "search.json")})
     assert [record.source_id for record in records] == [
         REGISTER,
@@ -199,48 +172,43 @@ def test_recorded_search_response_parses() -> None:
 # Authors
 
 
-def test_role_marked_author_is_recovered() -> None:
-    view = [
-        "Braun, Emmy (Verfasser*in)",
-        "SLUB Dresden (Besitzer*in)",
-        "Monografie",
-        "Achte verbesserte und vermehrte Auflage",
-        "Grünstadt : J. Schäffer's Buchhandlung , [circa 1900]",
-        "Deutsch",
-        "XXIV, 400 Seiten",
-    ]
-    assert creator_from_view(view) == "Braun, Emmy"
-
-
-def test_non_author_roles_are_not_creators() -> None:
-    for entry in (
-        "Kaven, Johann Heinrich (Drucker*in)",
-        "SLUB Dresden (Besitzer*in)",
-        "Strahowsky, Bartholomäus (Gravierer*in)",
-    ):
-        assert creator_from_view([entry]) is None, entry
-
-
-def test_unlabeled_entries_yield_nothing() -> None:
+@pytest.mark.parametrize(
+    ("view", "creator"),
+    [
+        pytest.param(
+            [
+                "Braun, Emmy (Verfasser*in)",
+                "SLUB Dresden (Besitzer*in)",
+                "Monografie",
+                "Grünstadt : J. Schäffer's Buchhandlung , [circa 1900]",
+            ],
+            "Braun, Emmy",
+            id="author-role",
+        ),
+        pytest.param(
+            [
+                "Kaven, Johann Heinrich (Drucker*in)",
+                "SLUB Dresden (Besitzer*in)",
+                "Strahowsky, Bartholomäus (Gravierer*in)",
+            ],
+            None,
+            id="other-roles",
+        ),
+        pytest.param(
+            ["", "Neues Kochbuch", "Bauer, Josefine", "Stuttgart", "1951"],
+            None,
+            id="unlabeled",
+        ),
+        pytest.param(None, None, id="no-view"),
+        pytest.param({"not": "a list"}, None, id="no-list"),
+        pytest.param([None, 42, "   (Verfasser*in)"], None, id="odd-entries"),
+    ],
+)
+def test_only_a_role_marked_author_is_a_creator(
+    view: object, creator: str | None
+) -> None:
     """Better no author than the publisher or the page count."""
-    view = [
-        "",
-        "Neues Kochbuch",
-        "Bauer, Josefine",
-        "Veröffentlichung",
-        "Stuttgart",
-        "Fleischhauer & Spohn",
-        "1951",
-    ]
-    assert creator_from_view(view) is None
-
-
-def test_odd_view_shapes_are_tolerated() -> None:
-    assert creator_from_view(None) is None
-    assert creator_from_view({"not": "a list"}) is None
-    assert creator_from_view([]) is None
-    assert creator_from_view([None, 42, "Monografie"]) is None
-    assert creator_from_view(["   (Verfasser*in)"]) is None
+    assert creator_from_view(view) == creator
 
 
 # Manifest URLs from holding-library links
@@ -305,10 +273,9 @@ def _challenge() -> Route:
 def test_a_record_without_a_manifest_downloads_nothing_of_another_record(
     tmp_path: Path,
 ) -> None:
-    """Baseline 6776: the selected register record has no manifest and its
-    SLUB ``isShownBy`` answers a bot challenge. The download stays with that
-    record and reports the work missing; v1.30.3's pipeline went on to the
-    next candidate's MDZ copy."""
+    """A record has no manifest and its SLUB ``isShownBy`` answers a bot
+    challenge: the download stays with that record and reports the work
+    missing instead of taking another record's copy."""
     session = RoutedSession(
         {
             _item_url(REGISTER): fixture_route(KEY, f"item_{REGISTER}.json"),
@@ -329,8 +296,8 @@ def test_a_record_without_a_manifest_downloads_nothing_of_another_record(
 def test_the_holding_librarys_manifest_is_built_for_the_same_record(
     tmp_path: Path,
 ) -> None:
-    """Baseline 6776's second record links MDZ ``bsb10923113`` in
-    ``isShownAt``; the MDZ manifest of that record is downloaded."""
+    """The record links MDZ ``bsb10923113`` in ``isShownAt``; the MDZ manifest
+    of that record is downloaded."""
     session = RoutedSession(
         {
             _item_url(KOCHBUCH): fixture_route(KEY, f"item_{KOCHBUCH}.json"),

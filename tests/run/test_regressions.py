@@ -1,4 +1,4 @@
-"""Regressions of the phase 6A review: one test per finding."""
+"""Regressions of the run core: one test per defect."""
 
 from __future__ import annotations
 
@@ -14,12 +14,7 @@ from chronodownloader._runtime import Services
 from chronodownloader._worker import link_record
 from chronodownloader.matching.judge import catalog_record, work_request
 from chronodownloader.net import Network
-from chronodownloader.output.store import (
-    DATABASE_NAME,
-    Store,
-    read_work_candidates,
-    read_work_status,
-)
+from chronodownloader.output.store import DATABASE_NAME, Store, read_work_status
 from chronodownloader.providers.base import (
     DownloadRequest,
     DownloadResult,
@@ -40,6 +35,7 @@ from tests.run.support import (
     wiring,
     write_csv,
 )
+from tests.support.database import read_work_candidates
 
 COOK = record("mdz", "bsb1", "Le cuisinier françois")
 COOK_IA = record("internet_archive", "ia1", "Le cuisinier francois")
@@ -85,7 +81,7 @@ def status(out: Path, entry_id: str = "E1") -> dict[str, Any]:
     return row
 
 
-def test_1_a_changed_input_row_is_searched_and_judged_anew(
+def test_a_changed_input_row_is_searched_and_judged_anew(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
     mdz, ia = fakes()
@@ -110,7 +106,7 @@ def test_1_a_changed_input_row_is_searched_and_judged_anew(
     assert status(out)["creator"] == "La Varenne"
 
 
-def test_2_another_accepted_copy_needs_review_unless_forced(
+def test_another_accepted_copy_needs_review_unless_forced(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
     mdz, ia = fakes()
@@ -153,7 +149,7 @@ def test_2_another_accepted_copy_needs_review_unless_forced(
     assert (row["selected_provider"], row["file_count"]) == ("internet_archive", 3)
 
 
-def test_3_credentials_are_masked_at_rest(
+def test_credentials_are_masked_at_rest(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
     link = "https://www.digitale-sammlungen.de/view/bsb1?token=SECRET123"
@@ -188,7 +184,7 @@ class _Interrupted(FakeProvider):
         raise KeyboardInterrupt
 
 
-def test_4_an_interrupt_releases_leases_without_touching_staging(
+def test_an_interrupt_releases_leases_without_touching_staging(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
     csv = csv_of(tmp_path)
@@ -212,7 +208,7 @@ def test_4_an_interrupt_releases_leases_without_touching_staging(
     assert not list((out / row["folder"]).glob("objects/.staging/*"))
 
 
-def test_5_a_worker_crash_fails_only_its_work(
+def test_a_worker_crash_fails_only_its_work(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
     mdz, ia = fakes()
@@ -245,7 +241,7 @@ def test_5_a_worker_crash_fails_only_its_work(
     assert reason.startswith("link:")
 
 
-def test_6_research_reopens_complete_no_match_and_review(
+def test_research_reopens_complete_no_match_and_review(
     tmp_path: Path, settings: Settings, out: Path
 ) -> None:
     mdz, ia = fakes()
@@ -263,10 +259,10 @@ def test_6_research_reopens_complete_no_match_and_review(
     assert [work.work.entry_id for work in reopened.works] == ["E1", "E2"]
 
 
-def test_7_fetch_url_takes_manifests_and_item_pages_the_provider_resolves(
+def test_fetch_url_takes_manifests_and_item_pages_the_provider_resolves(
     settings: Settings, out: Path
 ) -> None:
-    """Live round D3 re-opened ``fetch --url`` for item pages: the provider's
+    """``fetch --url`` takes item pages too: the provider's
     ``item_id_from_url`` hook must resolve the URL, else exit 2."""
     flags = {"output": out, "entry_id": "N1", "title": "X"}
     page = resolve_fetch(
@@ -294,7 +290,7 @@ def test_7_fetch_url_takes_manifests_and_item_pages_the_provider_resolves(
     assert (target.provider, target.item_id, target.manifest) == ("mdz", "bsb1", True)
 
 
-def test_8_europeana_manifests_carry_the_key_on_its_own_host(
+def test_europeana_manifests_carry_the_key_on_its_own_host(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     europeana = EuropeanaProvider("K9")
@@ -316,7 +312,7 @@ def test_8_europeana_manifests_carry_the_key_on_its_own_host(
     assert found.iiif_manifest == EUROPEANA_MANIFEST
 
 
-def test_9_the_judge_sees_the_linked_manifest_metadata(settings: Settings) -> None:
+def test_the_judge_sees_the_linked_manifest_metadata(settings: Settings) -> None:
     url = "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb1/manifest"
     document = {
         "@id": url,

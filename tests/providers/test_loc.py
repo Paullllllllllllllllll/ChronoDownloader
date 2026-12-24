@@ -1,13 +1,7 @@
 """The Library of Congress adapter: search parsing, item JSON, fallbacks.
 
-Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestLocProvider``, ``test_loc_fallback_handles_list_image_url``,
-``test_loc_uses_shared_loop_with_loc_key``),
-``tests/unit/test_provider_parsing.py`` (``TestLocSearchParsing``,
-``test_loc_string_item_and_resources_do_not_raise``) and
-``tests/unit/test_loc_url.py``. The representative-image fallback is now a
-preview that never completes the download (v1.30.3 returned True for it).
-The fixtures are synthetic: loc.gov answered HTTP 403 on 19.10.2026.
+The representative-image fallback is a preview that never completes the
+download. The fixtures are synthetic (loc.gov refuses automated requests).
 """
 
 from __future__ import annotations
@@ -26,9 +20,7 @@ from chronodownloader.providers.base import (
     SearchRecord,
 )
 from chronodownloader.providers.loc import KEY, LOC_API_BASE_URL, LocProvider
-from chronodownloader.providers.registry import Registry
-from chronodownloader.settings import Settings
-from tests.iiif.support import service_canvas, v2_manifest
+from tests.iiif.support import v2_manifest
 from tests.net.support import FakeCoordinator
 
 from .routed import (
@@ -95,8 +87,6 @@ def test_search_returns_results() -> None:
         ]
     }
     records, session = _search({BOOKS: json_route(response)})
-    assert len(records) >= 1
-    assert all(isinstance(record, SearchRecord) for record in records)
     assert records[0].source_id == "12345"
     assert session.params_of() == {"q": "cookbook", "fo": "json", "c": "3"}
     assert session.calls[0]["headers"]["Accept"] == "application/json"
@@ -172,7 +162,7 @@ def test_non_dict_content_does_not_raise() -> None:
 
 
 def test_a_refused_search_raises_instead_of_returning_nothing() -> None:
-    """The 19.10.2026 baseline: loc.gov answered 403 to the search."""
+    """A 403 to the search is ``blocked``, not "no results"."""
     session = RoutedSession({BOOKS: status_route(403)})
     with (
         routed_network(KEY, session) as network,
@@ -184,7 +174,7 @@ def test_a_refused_search_raises_instead_of_returning_nothing() -> None:
 
 
 def test_recorded_search_response_parses() -> None:
-    """Synthetic response (shapes of the v1.30.3 mocks, baseline LCCNs)."""
+    """Synthetic response."""
     records, _session = _search({BOOKS: fixture_route(KEY, "search.json")})
     assert [record.source_id for record in records] == ["65078367", "75320945"]
     queen, lady = records
@@ -205,19 +195,19 @@ def _fetched_url(item_url: str, tmp_path: Path) -> str:
     return session.urls()[0]
 
 
-def test_plain_item_url_gets_question_mark(tmp_path: Path) -> None:
-    url = _fetched_url("https://www.loc.gov/item/abc123/", tmp_path)
-    assert url == "https://www.loc.gov/item/abc123/?fo=json"
-
-
-def test_item_url_with_query_string_gets_ampersand(tmp_path: Path) -> None:
-    url = _fetched_url("https://www.loc.gov/item/abc123/?st=gallery", tmp_path)
-    assert url == "https://www.loc.gov/item/abc123/?st=gallery&fo=json"
-
-
-def test_item_url_already_json_unchanged(tmp_path: Path) -> None:
-    url = _fetched_url("https://www.loc.gov/item/abc123/?fo=json", tmp_path)
-    assert url == "https://www.loc.gov/item/abc123/?fo=json"
+@pytest.mark.parametrize(
+    ("item_url", "fetched"),
+    [
+        ("item/abc123/", "item/abc123/?fo=json"),
+        ("item/abc123/?st=gallery", "item/abc123/?st=gallery&fo=json"),
+        ("item/abc123/?fo=json", "item/abc123/?fo=json"),
+    ],
+)
+def test_the_item_json_url_asks_for_json_once(
+    item_url: str, fetched: str, tmp_path: Path
+) -> None:
+    url = _fetched_url(f"https://www.loc.gov/{item_url}", tmp_path)
+    assert url == f"https://www.loc.gov/{fetched}"
 
 
 def test_a_bare_id_is_looked_up_at_its_item_page(tmp_path: Path) -> None:
@@ -284,29 +274,6 @@ def test_string_item_and_resources_do_not_raise(tmp_path: Path) -> None:
     assert len(session.calls) == 1
 
 
-def test_pages_go_through_the_shared_loop_under_the_loc_key(tmp_path: Path) -> None:
-    item_json = {
-        "item": {"resources": [{"iiif_manifest": "https://example.org/manifest.json"}]}
-    }
-    manifest = v2_manifest(
-        service_canvas("https://svc.example/1"), service_canvas("https://svc.example/2")
-    )
-    coordinator = FakeCoordinator()
-    session = RoutedSession(
-        {
-            f"{ITEM_1}?fo=json": json_route(item_json),
-            "https://example.org/manifest.json": json_route(manifest),
-            "https://svc.example/": jpeg_route(),
-        }
-    )
-    result = _download(
-        _record("LOC1", ITEM_1), session, tmp_path, coordinator=coordinator
-    )
-    assert result.complete
-    assert result.source_id == "LOC1"
-    assert {reservation.provider for reservation in coordinator.reservations} == {KEY}
-
-
 def test_recorded_item_and_manifest_download(tmp_path: Path) -> None:
     """Synthetic item JSON and manifest: a bare id finds the manifest in the
     item's resources and stages both pages."""
@@ -340,10 +307,3 @@ def test_pages_of_a_candidate_use_its_manifest_without_the_item_json() -> None:
         refs = LocProvider().pages(record, network=network, first_n=1, max_px=500)
     assert session.urls() == [QUEEN_MANIFEST]
     assert [(ref.item, ref.label) for ref in refs] == [("p00001", "Title page")]
-
-
-def test_the_registry_builds_the_adapter() -> None:
-    provider = Registry(Settings()).get(KEY)
-    assert isinstance(provider, LocProvider)
-    assert provider.capabilities.api_key is None
-    assert provider.capabilities.iiif

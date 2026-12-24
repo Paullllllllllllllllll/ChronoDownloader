@@ -4,12 +4,6 @@ Library modules call ``logging.getLogger(__name__)`` and never configure
 handlers. A front end calls :func:`configure_logging` once at startup; it
 places the handlers on one top-level logger (the root by default), and child
 loggers reach them through propagation, so each record is emitted once.
-
-Copied from ChronoTranscriber v1.0.0 ``common/log_setup.py`` on 19.10.2026;
-nothing removed. Added here: the *redact* filter on every handler (messages
-and tracebacks pass through it before any handler writes them) and the
-check that the log file can be opened (else stderr only, with a warning),
-so that a log target never raises into the code that logs.
 """
 
 from __future__ import annotations

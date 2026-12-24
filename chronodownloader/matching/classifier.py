@@ -105,7 +105,7 @@ CONTEXT_FIELDS: Final = (
 """The work's input fields sent with its pages."""
 
 JPEG_QUALITY: Final = 85
-"""The quality of a downscaled page, as in ChronoTranscriber's pre-pass."""
+"""The JPEG quality of a downscaled page."""
 
 
 class MissingDecisionKey(JudgeError):

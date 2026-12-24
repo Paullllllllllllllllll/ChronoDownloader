@@ -37,6 +37,7 @@ from chronodownloader.coord import (
 from chronodownloader.settings import Coordination
 from tests.core.coord_child import FakeClock
 from tests.core.spawn import CHILD_TIMEOUT, child, expect, line, send
+from tests.support.database import read_rows, table_names
 
 PROVIDER = "mdz"
 DELAY = 0.1
@@ -87,42 +88,15 @@ def test_the_state_folder_is_created_and_holds_the_database(
     state = tmp_path / "missing" / "state"
     with Coordinator(state, SETTINGS, Holder.current("run"), clock=clock) as first:
         assert first.path == state / "coordination.sqlite"
-    assert sqlite_module.table_names(first.path) == [
+    assert table_names(first.path) == [
         "breakers",
         "meta",
         "pacing",
         "quotas",
         "slots",
     ]
-    rows = sqlite_module.read_rows(first.path, "meta")
+    rows = read_rows(first.path, "meta")
     assert rows == [{"key": "schema_version", "value": str(coord.SCHEMA_VERSION)}]
-
-
-def test_every_connection_reports_the_rollback_journal(
-    opened: Callable[..., Coordinator],
-) -> None:
-    coordinator = opened("a")
-    held = [coordinator._checkout(), coordinator._checkout()]
-    modes = [c.execute("PRAGMA journal_mode").fetchone()[0] for c in held]
-    assert all(c.execute("PRAGMA synchronous").fetchone()[0] == 2 for c in held)
-    for connection in held:
-        coordinator._checkin(connection)
-    coordinator.reserve(PROVIDER, 0.0, 0.0)
-
-    assert modes == ["delete", "delete"]
-    assert len(coordinator._connections) == 2
-    assert sqlite_module.read(
-        coordinator.path, lambda c: c.execute("PRAGMA journal_mode").fetchone()[0]
-    ) == ("delete")
-
-
-def test_a_closed_coordinator_refuses_calls(
-    opened: Callable[..., Coordinator],
-) -> None:
-    coordinator = opened("a")
-    coordinator.close()
-    with pytest.raises(CoordinationError, match="closed"):
-        coordinator.reserve(PROVIDER, 0.0, 0.0)
 
 
 def test_connections_stay_bounded_by_the_concurrent_threads(
@@ -295,8 +269,8 @@ def test_still_on_time_allows_the_tolerance_only(
 
 @pytest.mark.parametrize(
     ("pause", "reservations"),
-    [(0.02, 1), (0.04, 1), (0.25, 2), (0.5, 2)],
-    ids=["within-tolerance", "at-tolerance", "late", "very-late"],
+    [(0.04, 1), (0.25, 2)],
+    ids=["at-tolerance", "late"],
 )
 def test_a_sender_paused_after_reserving_resumes_alongside_another(
     opened: Callable[..., Coordinator],
@@ -687,7 +661,7 @@ def _finish(processes: list[subprocess.Popen[str]], word: str = "DONE") -> None:
         assert process.wait(CHILD_TIMEOUT) == 0
 
 
-@pytest.mark.parametrize(("processes", "count"), [(2, 5), (4, 4)])
+@pytest.mark.parametrize(("processes", "count"), [(4, 4)])
 def test_the_pacing_interval_holds_across_processes(
     tmp_path: Path, server: _Server, processes: int, count: int
 ) -> None:

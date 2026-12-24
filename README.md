@@ -1,4 +1,4 @@
-# ChronoDownloader v1.10.0
+# ChronoDownloader v1.10.1
 
 <img src="assets/logo.svg" alt="ChronoDownloader logo" width="64" align="right">
 
@@ -865,9 +865,9 @@ again. `fetch` and links still reach it. Five are off by default, each checked o
 | `bne` | `datos.bne.es` answers most requests with a Cloudflare challenge; Europeana holds many of its items |
 | `google_books` | the search works, but PDF links end on a captcha and page images come back as placeholders |
 
-The other 14 answered a search from one machine on the same day, and the 12 that
-offer files by themselves (all but HathiTrust and most DPLA records) delivered
-pages.
+The other 14 answered a search from one machine on the same day, and 11 of them
+delivered pages. HathiTrust is metadata-only, the DPLA records tried named no
+manifest, and none of the DDB items tried had files that could be downloaded.
 
 - Requests name the HTTP library as the client. MDZ and e-rara run a bot check that
   challenges anything calling itself a browser and lets a plainly named client

@@ -230,7 +230,7 @@ def test_search_prints_the_table_on_stdout_and_moves_it_to_stderr_under_json(
     argv = ["search", "--title", "Le cuisinier francois", *settings, "--json"]
     assert entry.main(argv) == 0
     payload, err = one_line(capsys)
-    # Live round F4: an accepted candidate is not a complete work.
+    # An accepted candidate is not a complete work.
     assert (payload["items_accepted"], payload["items_complete"]) == (1, 0)
     assert "*mdz:bsb1" in err
     assert not (tmp_path / "out").exists()

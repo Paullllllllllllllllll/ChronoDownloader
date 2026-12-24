@@ -144,8 +144,8 @@ def test_the_probe_holder_keeps_its_probe_across_a_redirect_chain(
 def test_a_failed_probe_finishes_its_retries_while_others_stay_refused(
     server: ScriptedServer, tmp_path: Path
 ) -> None:
-    """Live round R1: one 503 on the half-open probe reopened the breaker
-    and the probe's own retry never ran (Google Books)."""
+    """One 503 on the half-open probe must not reopen the breaker before the
+    probe's own retry ran (Google Books)."""
     now = [1_000.0]
 
     def clock() -> float:

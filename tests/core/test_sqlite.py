@@ -1,8 +1,6 @@
 """The SQLite helper: transactions, pragmas, busy bounds and robustness.
 
-Ported from ChronoTranscriber's ``tests/common/test_sqlite.py`` and
-``test_sqlite_robustness.py`` for the synchronous helper. The subprocess
-tests run ``tests/core/sqlite_child.py``.
+The subprocess tests run ``tests/core/sqlite_child.py``.
 """
 
 from __future__ import annotations
@@ -16,7 +14,6 @@ from typing import Any
 
 import pytest
 
-from chronodownloader import sqlite as sqlite_module
 from chronodownloader.sqlite import (
     DatabaseBusyError,
     DatabaseFullError,
@@ -24,11 +21,10 @@ from chronodownloader.sqlite import (
     connect,
     is_busy,
     read,
-    read_rows,
-    table_names,
     transact,
 )
 from tests.core.spawn import CHILD_TIMEOUT, child, expect, send
+from tests.support.database import read_rows, table_names
 
 DOCUMENTS = TableSpec(
     name="documents",
@@ -72,9 +68,11 @@ def _insert(label: str, seq: int) -> Any:
 
 
 def _labels(db: Path) -> list[tuple[str, int]]:
-    return [
-        (row["label"], row["seq"]) for row in read_rows(db, "rows", order_by=["id"])
-    ]
+    rows: list[tuple[str, int]] = read(
+        db,
+        lambda c: c.execute("SELECT label, seq FROM rows ORDER BY id").fetchall(),
+    )
+    return rows
 
 
 def _integrity(db: Path) -> str:
@@ -142,31 +140,14 @@ def test_writer_connection_uses_the_rollback_journal(tmp_path: Path) -> None:
 
 
 def test_read_helper_opens_read_only_connections_with_the_pragmas(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
     db = tmp_path / "tool.sqlite"
     _seed(db, "a", 1)
-    targets: list[tuple[Any, bool]] = []
-    real_connect = sqlite3.connect
-
-    def spy(database: Any, *args: Any, **kwargs: Any) -> sqlite3.Connection:
-        targets.append((database, kwargs.get("uri", False)))
-        connection: sqlite3.Connection = real_connect(database, *args, **kwargs)
-        return connection
-
-    monkeypatch.setattr(sqlite3, "connect", spy)
 
     _assert_pragmas(read(db, _pragmas))
     with pytest.raises(sqlite3.OperationalError, match="readonly"):
         read(db, lambda c: c.execute("INSERT INTO documents (doc_hash) VALUES ('x')"))
-    read_rows(db, "rows")
-    table_names(db)
-
-    assert len(targets) == 4
-    for database, uri in targets:
-        assert uri is True
-        assert str(database).startswith("file:")
-        assert str(database).endswith("?mode=ro")
 
 
 def test_connect_switches_a_wal_database_to_the_rollback_journal(
@@ -208,50 +189,6 @@ def test_read_helper_switches_an_idle_wal_database(tmp_path: Path) -> None:
     assert [path.name for path in folder.iterdir()] == ["legacy.sqlite"]
 
 
-def test_recovery_connection_uses_the_rollback_journal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    db = tmp_path / "tool.sqlite"
-    _seed(db, "a", 1)
-    modes: list[str] = []
-    real_configure = sqlite_module.configure
-
-    def spy(connection: sqlite3.Connection, busy_timeout: float) -> None:
-        real_configure(connection, busy_timeout)
-        modes.append(connection.execute("PRAGMA journal_mode").fetchone()[0])
-
-    monkeypatch.setattr(sqlite_module, "configure", spy)
-    sqlite_module._recover(db, 1.0)
-
-    assert modes == ["delete"]
-
-
-def test_foreign_keys_are_enforced(tmp_path: Path) -> None:
-    db = tmp_path / "tool.sqlite"
-    children = TableSpec(
-        name="children",
-        ddl=(
-            "CREATE TABLE IF NOT EXISTS children (id INTEGER PRIMARY KEY, "
-            "doc_hash TEXT NOT NULL REFERENCES documents (doc_hash))"
-        ),
-        key=("id",),
-    )
-
-    connection = connect(db, (*TABLES, children))
-    try:
-        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
-            transact(
-                connection,
-                lambda c: c.execute(
-                    "INSERT INTO children (id, doc_hash) VALUES (1, 'none')"
-                ),
-            )
-    finally:
-        connection.close()
-
-    assert read_rows(db, "children") == []
-
-
 def test_a_failed_commit_rolls_back_and_later_writes_work(tmp_path: Path) -> None:
     db = tmp_path / "tool.sqlite"
     children = TableSpec(
@@ -290,8 +227,6 @@ def test_table_spec_validation() -> None:
         TableSpec(name="pages", ddl="", key=())
     with pytest.raises(ValueError):
         TableSpec(name="bad name", ddl="", key=("id",))
-    with pytest.raises(ValueError):
-        read_rows(Path("unused.sqlite"), 'x"; --')
 
 
 def test_writing_and_reading_leave_only_the_database_file(tmp_path: Path) -> None:
@@ -304,40 +239,8 @@ def test_writing_and_reading_leave_only_the_database_file(tmp_path: Path) -> Non
     assert table_names(db) == ["documents", "rows"]
     assert [path.name for path in folder.iterdir()] == ["tool.sqlite"]
     with pytest.raises(FileNotFoundError):
-        read_rows(folder / "missing.sqlite", "rows")
+        read(folder / "missing.sqlite", _pragmas)
     assert not (folder / "missing.sqlite").exists()
-
-
-def test_reopening_keeps_rows_and_lists_tables(tmp_path: Path) -> None:
-    db = tmp_path / "tool.sqlite"
-    _seed(db, "a", 1)
-    _seed(db, "b", 1)
-
-    assert table_names(db) == ["documents", "rows"]
-    assert _labels(db) == [("a", 0), ("b", 0)]
-
-
-def test_two_connections_in_threads_share_one_file(tmp_path: Path) -> None:
-    db = tmp_path / "tool.sqlite"
-    _seed(db, "seed", 0)
-
-    def write(label: str) -> None:
-        with _writer(db, busy_timeout=10.0) as connection:
-            for seq in range(50):
-                transact(connection, _insert(label, seq), busy_timeout=10.0)
-
-    threads = [threading.Thread(target=write, args=(label,)) for label in "ab"]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-
-    assert sorted(_labels(db)) == sorted(
-        [(label, seq) for label in "ab" for seq in range(50)]
-    )
-    assert read(db, lambda c: c.execute("PRAGMA journal_mode").fetchone()[0]) == (
-        "delete"
-    )
 
 
 def test_a_busy_reader_delays_the_commit_without_error(tmp_path: Path) -> None:

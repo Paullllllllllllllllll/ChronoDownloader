@@ -14,12 +14,7 @@ from chronodownloader import run as core
 from chronodownloader.events import CandidateJudged, Downloaded
 from chronodownloader.matching.judge import JudgeUnavailable
 from chronodownloader.output.index import INDEX_NAME
-from chronodownloader.output.store import (
-    Store,
-    WorkInput,
-    read_work_candidates,
-    read_work_status,
-)
+from chronodownloader.output.store import Store, WorkInput, read_work_status
 from chronodownloader.process.heartbeat import ENV_VAR
 from chronodownloader.settings import Settings
 from chronodownloader.spec import resolve_download
@@ -32,6 +27,7 @@ from tests.run.support import (
     wiring,
     write_csv,
 )
+from tests.support.database import read_work_candidates
 
 COOK = record("mdz", "bsb1", "Le cuisinier françois", year=1651)
 COOK_IA = record("internet_archive", "ia1", "Le cuisinier francois")

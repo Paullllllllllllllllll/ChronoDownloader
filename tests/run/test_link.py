@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from chronodownloader import run as core
-from chronodownloader.output.store import read_work_candidates, read_work_status
+from chronodownloader.output.store import read_work_status
 from chronodownloader.settings import Settings
 from chronodownloader.spec import resolve_download
 from tests.providers.routed import RoutedSession, jpeg_route, json_route
@@ -18,6 +18,7 @@ from tests.run.support import (
     wiring,
     write_csv,
 )
+from tests.support.database import read_work_candidates
 
 HOST = "https://api.digitale-sammlungen.de"
 MANIFEST = f"{HOST}/iiif/presentation/v2/bsb00012345/manifest"

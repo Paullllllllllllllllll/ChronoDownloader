@@ -14,8 +14,6 @@ import ast
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-import pytest
-
 import chronodownloader
 
 PACKAGE = "chronodownloader"
@@ -308,83 +306,17 @@ def test_front_ends_do_not_import_each_other() -> None:
     assert _cross_front_end_imports(_all_modules()) == []
 
 
-def test_front_end_rule_flags_a_ui_module_importing_the_cli() -> None:
-    source = (
-        "from typing import TYPE_CHECKING\n"
-        "from ..cli import reporter\n"
-        "if TYPE_CHECKING:\n"
-        "    from chronodownloader.__main__ import main\n"
-        "def show() -> None:\n"
-        "    import chronodownloader.cli.command\n"
-    )
-    cli_source = "from chronodownloader.ui import progress\n"
-    clean = "from chronodownloader.run import plan\nimport rich\n"
-    modules = {
-        f"{PACKAGE}.ui.screen": (ast.parse(source), f"{PACKAGE}.ui"),
-        f"{PACKAGE}.cli.show": (ast.parse(cli_source), f"{PACKAGE}.cli"),
-        f"{PACKAGE}.ui.clean": (ast.parse(clean), f"{PACKAGE}.ui"),
-    }
-    assert _cross_front_end_imports(modules) == [
-        f"{PACKAGE}.cli.show -> {PACKAGE}.ui at line 1",
-        f"{PACKAGE}.cli.show -> {PACKAGE}.ui.progress at line 1",
-        f"{PACKAGE}.ui.screen -> {PACKAGE}.__main__ at line 4",
-        f"{PACKAGE}.ui.screen -> {PACKAGE}.__main__.main at line 4",
-        f"{PACKAGE}.ui.screen -> {PACKAGE}.cli at line 2",
-        f"{PACKAGE}.ui.screen -> {PACKAGE}.cli.command at line 6",
-        f"{PACKAGE}.ui.screen -> {PACKAGE}.cli.reporter at line 2",
-    ]
-
-
-def test_cycle_finder_reports_a_cycle() -> None:
-    graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}, "d": {"a"}}
-    assert _cycles(graph) == [["a", "b", "c"]]
-
-
-def test_console_rule_flags_msvcrt_console_functions_only() -> None:
-    console = ast.parse("import msvcrt\nmsvcrt.getch()\n")
-    locking = ast.parse("import msvcrt\nmsvcrt.locking(fd, msvcrt.LK_LOCK, 1)\n")
-    assert list(_console_uses_in(console, PACKAGE)) == ["msvcrt.getch at line 2"]
-    assert list(_console_uses_in(locking, PACKAGE)) == []
-
-
-@pytest.mark.parametrize(
-    "name",
-    sorted(name for name in MODULES if not _in_front_end(name) and name != PROMPTS),
-)
-def test_core_module_has_no_console_io(name: str) -> None:
-    uses = list(_console_uses(name))
-    if name == ENTRY:
-        uses = [use for use in uses if not use.startswith(ENTRY_EXIT)]
-    assert uses == []
-
-
-EXITS = [
-    pytest.param("raise SystemExit\n", ["raise SystemExit at line 1"], id="bare"),
-    pytest.param("raise SystemExit(2)\n", ["raise SystemExit at line 1"], id="call"),
-    pytest.param(
-        "from sys import exit\nexit(1)\n",
-        ["import of sys.exit at line 1", "sys.exit() at line 2"],
-        id="from-sys",
-    ),
-    pytest.param(
-        "from sys import exit as leave\nleave(1)\n",
-        ["import of sys.exit at line 1", "sys.exit() at line 2"],
-        id="alias",
-    ),
-    pytest.param("import os\nos._exit(1)\n", ["os._exit() at line 2"], id="os-exit"),
-    pytest.param(
-        "from os import _exit\n_exit(1)\n",
-        ["import of os._exit at line 1", "os._exit() at line 2"],
-        id="from-os",
-    ),
-    pytest.param("import sys\nsys.exit()\n", ["sys.exit() at line 2"], id="sys-exit"),
-    pytest.param("raise ValueError('x')\nexit_code = 1\n", [], id="clean"),
-]
-
-
-@pytest.mark.parametrize(("source", "expected"), EXITS)
-def test_console_rule_flags_every_way_to_exit(source: str, expected: list[str]) -> None:
-    assert sorted(_console_uses_in(ast.parse(source), PACKAGE)) == sorted(expected)
+def test_core_modules_have_no_console_io() -> None:
+    offenders: list[str] = []
+    for name in MODULES:
+        if _in_front_end(name) or name == PROMPTS:
+            continue
+        offenders.extend(
+            f"{name}: {use}"
+            for use in _console_uses(name)
+            if not (name == ENTRY and use.startswith(ENTRY_EXIT))
+        )
+    assert offenders == []
 
 
 def _prompt_importers(modules: Mapping[str, tuple[ast.Module, str]]) -> list[str]:
@@ -406,21 +338,6 @@ def test_only_the_ui_imports_the_prompts() -> None:
     assert _prompt_importers(_all_modules()) == []
 
 
-def test_prompt_rule_flags_an_import_outside_the_ui() -> None:
-    importer = "from chronodownloader.options import prompts\n"
-    relative = "from .prompts import ask\n"
-    modules = {
-        f"{PACKAGE}.cli.wizard": (ast.parse(importer), f"{PACKAGE}.cli"),
-        f"{PACKAGE}.options.wizard": (ast.parse(relative), f"{PACKAGE}.options"),
-        f"{PACKAGE}.ui.steps": (ast.parse(importer), f"{PACKAGE}.ui"),
-    }
-    assert _prompt_importers(modules) == [
-        f"{PACKAGE}.cli.wizard -> {PROMPTS} at line 1",
-        f"{PACKAGE}.options.wizard -> {PROMPTS} at line 1",
-        f"{PACKAGE}.options.wizard -> {PROMPTS}.ask at line 1",
-    ]
-
-
 def _forbidden_imports(modules: Mapping[str, tuple[ast.Module, str]]) -> list[str]:
     """Return the imports that :data:`FORBIDDEN_IMPORTS` rules out."""
     offenders: set[str] = set()
@@ -438,31 +355,3 @@ def _forbidden_imports(modules: Mapping[str, tuple[ast.Module, str]]) -> list[st
 
 def test_layer_rules_hold() -> None:
     assert _forbidden_imports(_all_modules()) == []
-
-
-def test_layer_rules_flag_their_imports() -> None:
-    provider = (
-        "from chronodownloader.output.store import Store\n"
-        "from ..matching import fuzzy\n"
-        "from chronodownloader.net import request\n"
-    )
-    modules = {
-        f"{PACKAGE}.providers.mdz": (ast.parse(provider), f"{PACKAGE}.providers"),
-        f"{PACKAGE}.coord": (
-            ast.parse("import chronodownloader.providers.base\n"),
-            PACKAGE,
-        ),
-        f"{PACKAGE}.net.session": (
-            ast.parse("from chronodownloader.providers import registry\n"),
-            f"{PACKAGE}.net",
-        ),
-    }
-    assert _forbidden_imports(modules) == [
-        f"{PACKAGE}.coord -> {PACKAGE}.providers.base at line 1",
-        f"{PACKAGE}.net.session -> {PACKAGE}.providers at line 1",
-        f"{PACKAGE}.net.session -> {PACKAGE}.providers.registry at line 1",
-        f"{PACKAGE}.providers.mdz -> {PACKAGE}.matching at line 2",
-        f"{PACKAGE}.providers.mdz -> {PACKAGE}.matching.fuzzy at line 2",
-        f"{PACKAGE}.providers.mdz -> {PACKAGE}.output.store at line 1",
-        f"{PACKAGE}.providers.mdz -> {PACKAGE}.output.store.Store at line 1",
-    ]

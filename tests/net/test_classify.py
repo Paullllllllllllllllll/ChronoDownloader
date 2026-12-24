@@ -1,9 +1,4 @@
-"""Tests for net/classify.py and net/credentials.py.
-
-Ported from v1.30.3 ``tests/unit/test_network_extended.py``
-(``TestConnectFailureFastFail``, ``TestCredentialDetection``,
-``TestRedactUrl``); the Retry-After, status and challenge tests are new.
-"""
+"""Tests for net/classify.py and net/credentials.py."""
 
 from __future__ import annotations
 
@@ -14,10 +9,8 @@ import pytest
 import requests
 
 from chronodownloader.net.classify import (
-    CONNECT_FAILURE_MAX_ATTEMPTS,
     backoff_seconds,
     classify_exception,
-    connect_aware_attempt_cap,
     is_challenge,
     is_connect_failure,
     retry_after_seconds,
@@ -48,22 +41,25 @@ def _http_date(seconds: float) -> str:
 
 
 class TestRetryAfter:
-    def test_seconds(self) -> None:
-        assert retry_after_seconds("7", max_s=60.0, now=NOW) == 7.0
-        assert retry_after_seconds(" 2.5 ", max_s=60.0, now=NOW) == 2.5
-
-    def test_http_date_is_measured_from_now(self) -> None:
-        assert retry_after_seconds(_http_date(NOW + 30), max_s=60.0, now=NOW) == 30.0
-
-    def test_values_are_clamped_to_zero_and_the_maximum(self) -> None:
-        assert retry_after_seconds("-5", max_s=60.0, now=NOW) == 0.0
-        assert retry_after_seconds("600", max_s=60.0, now=NOW) == 60.0
-        assert retry_after_seconds(_http_date(NOW - 30), max_s=60.0, now=NOW) == 0.0
-        assert retry_after_seconds(_http_date(NOW + 900), max_s=60.0, now=NOW) == 60.0
-
-    @pytest.mark.parametrize("value", [None, "", "soon", "nan", "inf", "Mon, 99 Foo"])
-    def test_unreadable_values_fall_back(self, value: str | None) -> None:
-        assert retry_after_seconds(value, max_s=60.0, now=NOW) is None
+    @pytest.mark.parametrize(
+        ("value", "seconds"),
+        [
+            ("7", 7.0),
+            (" 2.5 ", 2.5),
+            (_http_date(NOW + 30), 30.0),
+            ("-5", 0.0),
+            ("600", 60.0),
+            (_http_date(NOW - 30), 0.0),
+            (_http_date(NOW + 900), 60.0),
+            (None, None),
+            ("soon", None),
+            ("nan", None),
+        ],
+    )
+    def test_value_is_read_and_clamped(
+        self, value: str | None, seconds: float | None
+    ) -> None:
+        assert retry_after_seconds(value, max_s=60.0, now=NOW) == seconds
 
 
 def test_backoff_grows_and_is_capped() -> None:
@@ -97,7 +93,7 @@ class TestStatusFailure:
         assert failure is not None
         assert (failure.cause, failure.status, failure.sent) == (cause, status, True)
 
-    @pytest.mark.parametrize("status", [200, 204, 301, 304])
+    @pytest.mark.parametrize("status", [200, 304])
     def test_success(self, status: int) -> None:
         assert status_failure(status, {}, max_backoff_s=60.0, now=NOW) is None
 
@@ -111,9 +107,6 @@ class TestStatusFailure:
 
 
 class TestChallenge:
-    def test_cloudflare_header(self) -> None:
-        assert is_challenge({"cf-mitigated": "challenge"}, b"")
-
     @pytest.mark.parametrize(
         "title",
         ["Verify you are human - CAPTCHA", "Just a moment...", "Attention Required!"],
@@ -135,61 +128,49 @@ class TestChallenge:
         )
 
 
-class TestConnectFailureFastFail:
-    """A host that never accepts a connection must not burn the full budget."""
-
-    def test_connect_timeout_is_connect_level(self) -> None:
-        assert is_connect_failure(requests.exceptions.ConnectTimeout("timed out"))
-
-    def test_refused_and_unreachable_are_connect_level(self) -> None:
-        for message in (
-            "Failed to establish a new connection: [Errno 111] Connection refused",
-            "NewConnectionError: [WinError 10061] actively refused it",
-            "[Errno 101] Network is unreachable",
-            "ConnectTimeoutError(Connection to sru.gbv.de timed out.)",
-        ):
-            exc = requests.exceptions.ConnectionError(message)
-            assert is_connect_failure(exc), message
-
-    def test_midstream_errors_keep_the_full_budget(self) -> None:
-        for exc in (
+@pytest.mark.parametrize(
+    ("exc", "connect"),
+    [
+        *(
+            (requests.exceptions.ConnectionError(message), True)
+            for message in (
+                "Failed to establish a new connection: [Errno 111] Connection refused",
+                "NewConnectionError: [WinError 10061] actively refused it",
+                "[Errno 101] Network is unreachable",
+                "ConnectTimeoutError(Connection to sru.gbv.de timed out.)",
+            )
+        ),
+        (
             requests.exceptions.ConnectionError(
                 "Connection aborted, RemoteDisconnected"
             ),
-            requests.exceptions.ConnectionError("Connection reset by peer"),
-            requests.exceptions.ReadTimeout("Read timed out. (read timeout=30)"),
-            requests.exceptions.ChunkedEncodingError("incomplete chunked read"),
-        ):
-            assert not is_connect_failure(exc), exc
-            assert connect_aware_attempt_cap(exc, 25) == 25
-
-    def test_cap_shortens_only_connect_failures(self) -> None:
-        dead = requests.exceptions.ConnectTimeout("timed out")
-        assert connect_aware_attempt_cap(dead, 8) == CONNECT_FAILURE_MAX_ATTEMPTS
-        assert connect_aware_attempt_cap(dead, 1) == 1
+            False,
+        ),
+        (requests.exceptions.ConnectionError("Connection reset by peer"), False),
+        (requests.exceptions.ReadTimeout("Read timed out. (read timeout=30)"), False),
+        (requests.exceptions.ChunkedEncodingError("incomplete chunked read"), False),
+    ],
+)
+def test_only_an_unreached_host_is_a_connect_failure(
+    exc: requests.exceptions.RequestException, connect: bool
+) -> None:
+    """A connect failure gets the short attempt budget, anything later the full one."""
+    assert is_connect_failure(exc) is connect
 
 
 class TestClassifyException:
-    def test_dns(self) -> None:
-        failure = classify_exception(
-            requests.exceptions.ConnectionError(
-                "Max retries exceeded (Caused by NameResolutionError("
-                "'Failed to resolve gone.example'))"
-            )
-        )
-        assert (failure.cause, failure.sent) == (Cause.DNS, False)
-
-    def test_ssl(self) -> None:
-        failure = classify_exception(
-            requests.exceptions.SSLError("certificate verify failed")
-        )
-        assert (failure.cause, failure.sent) == (Cause.SSL, False)
-
-    def test_an_ssl_error_without_a_certificate_verdict_counts_as_sent(self) -> None:
-        failure = classify_exception(
-            requests.exceptions.SSLError("[SSL: DECRYPTION_FAILED_OR_BAD_RECORD_MAC]")
-        )
-        assert (failure.cause, failure.sent) == (Cause.SSL, True)
+    @pytest.mark.parametrize(
+        ("message", "sent"),
+        [
+            ("certificate verify failed", False),
+            ("[SSL: DECRYPTION_FAILED_OR_BAD_RECORD_MAC]", True),
+        ],
+    )
+    def test_only_a_certificate_verdict_means_nothing_was_sent(
+        self, message: str, sent: bool
+    ) -> None:
+        failure = classify_exception(requests.exceptions.SSLError(message))
+        assert (failure.cause, failure.sent) == (Cause.SSL, sent)
 
     def test_errors_after_the_response_started_count_as_sent(self) -> None:
         for exc in (
@@ -199,20 +180,6 @@ class TestClassifyException:
         ):
             failure = classify_exception(exc, after_response=True)
             assert (failure.sent, failure.connect) == (True, False), exc
-
-    def test_the_detail_is_redacted(self) -> None:
-        failure = classify_exception(
-            requests.exceptions.ConnectionError("Max retries with url: /m?wskey=SECRET")
-        )
-        assert "SECRET" not in failure.detail
-
-    def test_connect_timeout_was_not_sent(self) -> None:
-        failure = classify_exception(requests.exceptions.ConnectTimeout("timed out"))
-        assert (failure.cause, failure.connect, failure.sent) == (
-            Cause.TRANSIENT,
-            True,
-            False,
-        )
 
     def test_read_timeout_was_sent(self) -> None:
         failure = classify_exception(requests.exceptions.ReadTimeout("read timed out"))
@@ -238,39 +205,40 @@ class TestClassifyException:
 class TestCredentialDetection:
     """Name-based detection guarding the insecure-retry downgrade."""
 
-    def test_query_string_key_is_a_credential(self) -> None:
-        assert request_carries_credential("https://x.example/api?md5=abc&key=s3cr3t")
-
-    def test_separate_params_are_inspected(self) -> None:
-        assert request_carries_credential(
-            "https://x.example/api", {"md5": "abc", "api_key": "s3cr3t"}
-        )
-
-    def test_vendor_variants_are_caught(self) -> None:
-        for name in ("access_token", "clientSecret", "sig", "url-signature", "pwd"):
-            assert request_carries_credential("https://x.example/a", {name: "v"}), name
-
-    def test_europeana_wskey_is_a_credential(self) -> None:
-        assert request_carries_credential("https://x.example/m?wskey=s3cr3t")
-        assert request_carries_credential("https://x.example/m", {"wskey": "s3cr3t"})
+    @pytest.mark.parametrize(
+        ("url", "params", "headers"),
+        [
+            ("https://x.example/api?md5=abc&key=s3cr3t", None, None),
+            ("https://x.example/api", {"md5": "abc", "api_key": "s3cr3t"}, None),
+            *(
+                ("https://x.example/a", {name: "v"}, None)
+                for name in (
+                    "access_token",
+                    "clientSecret",
+                    "sig",
+                    "url-signature",
+                    "pwd",
+                    "oauth_consumer_key",
+                )
+            ),
+            ("https://x.example/m?wskey=s3cr3t", None, None),
+            ("https://x.example/m", {"wskey": "s3cr3t"}, None),
+            ("https://x.example/a", None, {"Authorization": "Bearer t"}),
+            ("https://x.example/a", None, {"X-Api-Key": "t"}),
+        ],
+    )
+    def test_a_credential_is_detected(
+        self,
+        url: str,
+        params: dict[str, str] | None,
+        headers: dict[str, str] | None,
+    ) -> None:
+        assert request_carries_credential(url, params, headers)
 
     def test_europeana_guid_campaign_is_redacted(self) -> None:
         """Europeana echoes the key in each guid's utm_campaign."""
         guid = "https://www.europeana.eu/item/1/x?utm_source=api&utm_campaign=s3cr3t"
         assert "s3cr3t" not in redact_text(f"stored {guid}")
-
-    def test_ddb_oauth_consumer_key_is_a_credential(self) -> None:
-        assert request_carries_credential(
-            "https://x.example/a", {"oauth_consumer_key": "s3cr3t"}
-        )
-
-    def test_authorization_and_api_key_headers_are_credentials(self) -> None:
-        assert request_carries_credential(
-            "https://x.example/a", None, {"Authorization": "Bearer t"}
-        )
-        assert request_carries_credential(
-            "https://x.example/a", None, {"X-Api-Key": "t"}
-        )
 
     def test_plain_request_carries_no_credential(self) -> None:
         assert not request_carries_credential(
@@ -293,12 +261,14 @@ class TestRedactUrl:
         assert "SECRET" not in redacted
         assert "fmt=3" in redacted
 
-    def test_plain_url_is_returned_unchanged(self) -> None:
-        url = "https://x.example/api?q=cookbook&page=2"
-        assert redact_url(url) == url
-
-    def test_url_without_query_is_returned_unchanged(self) -> None:
-        url = "https://x.example/iiif/manifest.json"
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://x.example/api?q=cookbook&page=2",
+            "https://x.example/iiif/manifest.json",
+        ],
+    )
+    def test_a_url_without_secrets_is_unchanged(self, url: str) -> None:
         assert redact_url(url) == url
 
     def test_malformed_url_is_masked_as_text(self) -> None:

@@ -7,52 +7,32 @@ under the provider key ``judge``: every call holds one of the
 machine-wide coordinator, and has its transient failures retried per
 ``judge.network``.
 
-Work questions. :meth:`JudgeClient.judge_work` sends the model
-``judge.model`` a state of two objects. ``sought_work`` holds every field of
-the :class:`~chronodownloader.providers.base.SearchQuery` (title, author,
-year, place, publisher, language, edition statement; null where the input
-has none), the shape of the ``rich`` condition of the jev_eval run
-(``docs/jev_eval/decisions_run.py``) without its ``full_title``, which the
-input does not carry. ``catalog_record`` is built from the candidate's
-:class:`~chronodownloader.providers.base.SearchRecord` as that run built it:
-the library's display name, title, creators and date, then the provider's
-raw fields whose names suggest bibliographic content (the
-``useful_raw_fields`` filter of ``docs/jev_eval/harvest.py``), with markup
-and entities stripped from every string. The questions ``match`` (five-way
-choice) and ``same_work`` (noul) are the run's texts verbatim, since the
-measured accuracy rests on them.
+Work questions. The questions ``match`` (five-way choice) and ``same_work``
+(noul) are those of the jev_eval run (``docs/jev_eval/decisions_run.py``)
+verbatim, and the state keeps that run's shape, since the measured accuracy
+rests on both. ``sought_work`` holds every field of the
+:class:`~chronodownloader.providers.base.SearchQuery`, null where the input
+has none. The input carries no full title, so it lies between the run's
+``minimal`` and ``rich`` conditions; both reached zero errors among automatic
+decisions at .9/.1. ``catalog_record`` holds the library's display name,
+title, creators and date, then the provider's raw fields whose names suggest
+bibliographic content (the ``useful_raw_fields`` filter of
+``docs/jev_eval/harvest.py``), with markup and entities stripped.
 
-Page check. :meth:`JudgeClient.judge_pages` sends the model
-``judge.page_model`` one request over the first pages together, so that a
+Page check. The first pages go to the page model in one request, so that a
 title showing through a blank leaf is weighed against the page that carries
-it: the state is the sought work as JSON text followed by the page images as
-data URLs. It asks whether one of the images is the sought work's title page,
-whether one shows an imprint year equal to the sought year (only when the
-query has a year), and which kind of page best shows the title
-(:data:`~chronodownloader.matching.answers.PAGE_TYPES`). The caller passes
-the image bytes; the client reads no file and fetches no image.
+it. The caller passes the image bytes; the client reads no file and fetches
+no image.
 
 Dialect. The questions are built and the answers read by the OpenRouter
 dialect of :mod:`chronodownloader.common.decisions`. Only the work request's
 state stays this module's own: it is sent as one JSON object, the shape the
 jev_eval run measured, where the dialect sends a list of parts.
 
-Errors. A missing or unusable key raises :class:`MissingJudgeKey` when the
-client is built; the CLI maps it to exit 2 and names ``--matching fuzzy``.
-A persistent outage (transient failures after the retries, an open breaker,
-a lost slot) raises :class:`JudgeUnavailable` with ``retry_after``; a
-request the endpoint refuses (an invalid key, a bad request, spent credit),
-and an open breaker that refusals opened, raise :class:`JudgeRefused`; an
-answer that does not fit the questions, or that declines one, raises
-:class:`MalformedAnswer`. No
-error falls back to text scores. The key travels only in the Authorization
-header and appears in no message (an echo in an answer is masked), log line
-or repr.
-
-Request shape. The input carries no full title, so the sought work lies
-between the jev_eval ``minimal`` and ``rich`` conditions; both reached zero
-errors among automatic decisions at .9/.1. The live round measures the
-production request itself.
+Errors. A missing key, an outage, a refusal and a malformed answer each raise
+their own :class:`JudgeError`; none falls back to text scores. The key
+travels only in the Authorization header and appears in no message (an echo
+in an answer is masked), log line or repr.
 """
 
 from __future__ import annotations

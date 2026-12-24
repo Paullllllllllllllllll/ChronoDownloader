@@ -1,11 +1,5 @@
 """The text score of a candidate against the sought work.
 
-Ported from v1.30.3: the scorers from ``api/matching.py``, the combination
-and the year penalty from ``score_candidate`` and ``year_penalty`` in
-``main/orchestration/selection.py``. For the same inputs every component
-has the value v1.30.3 computed; ``tests/matching/test_fuzzy.py`` recomputes
-the stored scores of all jev_eval fixture pairs.
-
 The score of a record against a query (:func:`score`):
 
 - ``title``: the token-set ratio (0 to 100) of the query title against the
@@ -20,14 +14,9 @@ The score of a record against a query (:func:`score`):
   candidate year lies outside :data:`YEAR_TOLERANCE` years around the query
   year, capped at :data:`MAX_YEAR_PENALTY`; 0 when either year is unknown;
 - ``total = title + creator_bonus + boost - year_penalty``, from -25 to
-  123.5. The matching thresholds (``judge.thresholds.text_*``) apply to it.
-
-Two differences from v1.30.3 lie outside the score values. The candidate
-year is the record's ``year``, else :func:`~chronodownloader.providers.
-_query.parse_year` of its ``date`` (years 1400 to 2100, four digits not
-adjacent to other digits), where v1.30.3 read years 1000 to 2100 between
-word boundaries; the two agree on every fixture date. ``candidate_year`` is
-reported whether or not the query has a year.
+  123.5. The matching thresholds (``judge.thresholds.text_*``) apply to it;
+  their defaults come from scores of the jev_eval fixture, so they hold only
+  for these components and weights.
 """
 
 from __future__ import annotations
@@ -60,7 +49,7 @@ __all__ = [
 ]
 
 CREATOR_WEIGHT: Final = 0.2
-"""Weight of the creator ratio in the total (v1.30.3 ``creator_weight``)."""
+"""Weight of the creator ratio in the total."""
 
 YEAR_TOLERANCE: Final = 15
 """Half-width in years of the window without year penalty."""

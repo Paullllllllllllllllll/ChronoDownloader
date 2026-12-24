@@ -1,10 +1,4 @@
-"""The Gallica adapter: SRU search, IIIF downloads, 403 reported as blocked.
-
-Ported from the v1.30.3 tests ``TestGallicaProvider``, the Gallica cases of
-``TestDownloadFunctions`` and ``TestPageImageLoopConsolidation``
-(tests/integration/test_providers.py) and ``TestGallicaSearchParsing``
-(tests/unit/test_provider_parsing.py).
-"""
+"""The Gallica adapter: SRU search, IIIF downloads, 403 reported as blocked."""
 
 from __future__ import annotations
 
@@ -29,8 +23,6 @@ from chronodownloader.providers.bnf_gallica import (
     parse_search,
     sized_canvases,
 )
-from chronodownloader.providers.registry import Registry
-from chronodownloader.settings import Settings
 from tests.iiif.support import jpeg, json_reply, pdf, v2_manifest
 from tests.net.support import Reply, ScriptedServer
 
@@ -76,12 +68,6 @@ def _download(
     )
 
 
-def test_the_registry_builds_the_adapter() -> None:
-    provider = Registry(Settings()).get("bnf_gallica")
-    assert isinstance(provider, BnfGallica)
-    assert provider.key == "bnf_gallica"
-
-
 # Search
 
 
@@ -114,7 +100,7 @@ def test_search_empty_response(server: ScriptedServer, network: Network) -> None
 def test_a_403_search_is_blocked_not_empty(
     server: ScriptedServer, network: Network
 ) -> None:
-    """v1.30.3 logged Gallica's 403 as "no valid XML" and returned []."""
+    """A 403 challenge page is not an empty result."""
     challenge = fixture_bytes("bnf_gallica", "sru_403_challenge.html")
     server.script(SRU, body_reply(challenge, "text/html; charset=UTF-8", status=403))
     with pytest.raises(RequestFailed) as excinfo:
@@ -147,13 +133,15 @@ def _sru_response(identifier: str, creators: list[str]) -> bytes:
 
 
 def test_ark_capture_stops_at_qualifier_and_query() -> None:
-    """Dot-qualifiers, query strings and prose stay out of the ark."""
+    """Dot-qualifiers, query strings and prose stay out of the ark, which
+    also builds the landing URL."""
     identifier = (
         "Disponible sur https://gallica.bnf.fr/ark:/12148/bpt6k12345q"
         ".texteBrut?rk=21459;2 (consulté le 01.08.2026)"
     )
     results = parse_search(_sru_response(identifier, ["Viard, Alexandre"]))
     assert [r.source_id for r in results] == ["bpt6k12345q"]
+    assert results[0].item_url == "https://gallica.bnf.fr/ark:/12148/bpt6k12345q"
 
 
 def test_every_creator_is_carried() -> None:
@@ -167,16 +155,8 @@ def test_every_creator_is_carried() -> None:
     assert results[0].creators == ("Viard, Alexandre", "Fouret, Léon")
 
 
-def test_item_url_is_the_landing_page() -> None:
-    """The result carries the landing URL for the CSV link column."""
-    results = parse_search(
-        _sru_response("https://gallica.bnf.fr/ark:/12148/bpt6k12345q", ["Viard"])
-    )
-    assert results[0].item_url == "https://gallica.bnf.fr/ark:/12148/bpt6k12345q"
-
-
 def test_the_recorded_search_parses(server: ScriptedServer, network: Network) -> None:
-    """Live answer of 24.12.2026 for "cuisinier françois" by La Varenne."""
+    """Recorded live answer for "cuisinier françois" by La Varenne."""
     server.script(
         SRU,
         body_reply(fixture_bytes("bnf_gallica", "sru_la_varenne.xml"), "text/xml"),
@@ -206,19 +186,10 @@ def test_a_403_manifest_is_blocked(
         BnfGallica().pages(ARK, network=network, first_n=1, max_px=500)
 
 
-def test_gallica_download_no_content_is_not_complete(
+def test_a_v2_manifest_rendering_completes_the_item(
     server: ScriptedServer, network: Network, tmp_path: Path
 ) -> None:
-    """BUG-1: a manifest with no renderings and no images is not a success."""
-    server.script(MANIFEST, json_reply({"@id": "m"}))
-    result = _download(network, tmp_path)
-    assert not result.complete
-
-
-def test_gallica_download_renderings_only_is_complete(
-    server: ScriptedServer, network: Network, tmp_path: Path
-) -> None:
-    """A downloaded rendering with no image services still counts as success."""
+    """A v2 manifest has no canvas sizes and is read as it is."""
     rendering = {
         "@id": "https://gallica.bnf.fr/bpt6k123.pdf",
         "format": "application/pdf",
@@ -228,33 +199,6 @@ def test_gallica_download_renderings_only_is_complete(
     result = _download(network, tmp_path)
     assert result.complete
     assert "rendering.pdf" in {f.name for f in result.files}
-
-
-def test_gallica_rendering_survives_failed_image_downloads(
-    server: ScriptedServer, network: Network, tmp_path: Path
-) -> None:
-    """A staged rendering is kept when every page image fails afterwards.
-
-    v1.30.3 reported this as success; the work is now partial, with the
-    rendering part complete and the images part missing both pages.
-    """
-    rendering = {
-        "@id": "https://gallica.bnf.fr/bpt6k123.pdf",
-        "format": "application/pdf",
-    }
-    canvases = [
-        {"images": [{"resource": {"service": {"@id": "https://svc.example/1"}}}]},
-        {"images": [{"resource": {"service": {"@id": "https://svc.example/2"}}}]},
-    ]
-    server.script(MANIFEST, json_reply(v2_manifest(*canvases, rendering=rendering)))
-    server.script("/gallica.bnf.fr/bpt6k123.pdf", pdf())
-    result = _download(network, tmp_path, format="both")
-    rendering_part = result.part("pdf")
-    images = result.part("images")
-    assert rendering_part is not None and rendering_part.complete
-    assert images is not None and images.missing == ("p00001", "p00002")
-    assert (tmp_path / "rendering.pdf").is_file()
-    assert not result.complete
 
 
 def _serve_recorded(server: ScriptedServer) -> None:

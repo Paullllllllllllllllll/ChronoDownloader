@@ -2,9 +2,6 @@
 
 Input and output are prompt_toolkit objects and can be injected, so tests
 drive the prompts through a pipe. KeyboardInterrupt propagates.
-
-Copied from ChronoTranscriber v1.0.0 ``common/prompts.py`` on 19.10.2026;
-nothing removed.
 """
 
 from __future__ import annotations

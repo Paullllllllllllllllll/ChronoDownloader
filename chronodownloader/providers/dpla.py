@@ -1,21 +1,12 @@
 """DPLA: Digital Public Library of America items, downloads through IIIF.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/dpla.py`` on
-19.10.2026. Kept: the query (``q`` with the title, ``sourceResource.creator``
-with the creator), the date unwrapping, the manifest discovery (a URL naming
-both ``iiif`` and ``manifest`` in ``object``, ``isShownAt``, ``isShownBy`` or
-``hasView``, else the candidate's stored manifest), the item fields read off
-the ``docs`` envelope of the single-item endpoint, and the fallback to
-``isShownBy``, ``hasView`` and ``object`` when the manifest yields nothing.
-Changed: a failed request raises instead of returning no results; a missing
-key raises :class:`~.base.MissingApiKey`. A record without a manifest (most
-of them: ``isShownAt`` points at an Internet Archive or HathiTrust page and
-``object`` at a thumbnail) cannot be downloaded through DPLA, in v1.30.3
-neither, which recorded the thumbnail as a completed download; ``download``
-now raises :class:`~.base.UnsupportedCapability` naming the holding
-library's page, which the run records as ``needs_review`` (``metadata_only``).
-A fallback file after an empty manifest is staged as a preview and the
-result reports the work missing.
+A record's manifest is a URL naming both ``iiif`` and ``manifest`` in one of
+its link fields, else the candidate's stored manifest. Most records have none:
+``isShownAt`` points at an Internet Archive or HathiTrust page and ``object``
+at a thumbnail. Such an item cannot be downloaded through DPLA; ``download``
+raises :class:`~.base.UnsupportedCapability` naming the holding library's
+page, which the run records as ``needs_review`` (``metadata_only``). When a
+manifest yields nothing, a preview is staged and the work reported missing.
 """
 
 from __future__ import annotations

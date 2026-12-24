@@ -1,14 +1,9 @@
 """HathiTrust: identifier lookups in the Bibliographic API; metadata only.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/hathitrust.py`` on
-19.10.2026. Changed: the adapter is declared metadata-only
-(``Capabilities(downloads=False)``), so ``download`` and ``pages`` raise
-:class:`UnsupportedCapability` instead of saving the bibliographic record and
-returning False; the key ``HATHI_API_KEY`` is not read (page images need
-OAuth 1.0a-signed Data API requests, which the tool does not implement); a
-failed lookup raises :class:`ProviderBlocked` instead of yielding no
-candidates, while a 404 for one identifier means the library does not hold
-it.
+Page images need OAuth 1.0a-signed Data API requests, which the tool does not
+implement, so ``download`` and ``pages`` raise :class:`UnsupportedCapability`
+and no API key is read. A 404 for an identifier means the library does not
+hold it; any other failed lookup raises :class:`ProviderBlocked`.
 """
 
 from __future__ import annotations

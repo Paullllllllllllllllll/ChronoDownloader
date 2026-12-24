@@ -1,25 +1,20 @@
 """Biblioteca Nacional de España: datos.bne.es SPARQL search, BNE Digital PDFs.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/bne.py`` on 19.10.2026.
 Two BNE services are involved, with different identifier namespaces:
 
 * ``datos.bne.es``, the linked-data catalogue, queried over SPARQL. Its
   resource identifiers cover authority records (``XX...``) as well as
-  bibliographic ones (``a...``, ``bimo...``).
-* ``bnedigital.bne.es``, BNE Digital, the digitisation platform that
-  superseded the Biblioteca Digital Hispánica in 2025. Its objects are
-  addressed by UUID and delivered as PDF page ranges; it publishes no IIIF
-  manifests, and the old host ``iiif.bne.es`` no longer resolves.
+  bibliographic ones (``a...``, ``bimo...``). It sits behind Cloudflare,
+  which refuses the requests client with a 403, so the built-in profile
+  impersonates Chrome.
+* ``bnedigital.bne.es``, BNE Digital, the digitisation platform. Its objects
+  are addressed by UUID and delivered as PDF page ranges; it publishes no
+  IIIF manifests, and the host ``iiif.bne.es`` does not resolve.
 
 The bridge is the catalogue record's link to the BNE Digital card URL that
 carries the UUID (:data:`DIGITAL_LINK_PATH`). Search keeps bibliographic
 manifestations (``C1003``) with such a link; downloads work in the BNE
 Digital namespace only.
-
-Changed: a refused or failed SPARQL request is no longer read as "no
-records"; it raises with its cause. datos.bne.es sits behind Cloudflare,
-which refuses the requests client with a 403; the built-in profile
-impersonates Chrome.
 """
 
 from __future__ import annotations
@@ -309,8 +304,8 @@ class Bne:
     BNE Digital serves no page images: an item is delivered as consecutive
     PDF ranges of :data:`PDF_PAGE_CHUNK` pages (items ``rendering_p00001_
     00025`` and so on), reported as the ``pdf`` part for ``pdf`` and
-    ``both``. The page limit bounds the page ranges, as in v1.30.3; with a
-    page limit, the work is complete once every range within it arrived.
+    ``both``. The page limit bounds the page ranges; with a page limit, the
+    work is complete once every range within it arrived.
     BNE publishes no page count the adapter can read, so without a limit
     the end of a work is never proven: the first range answered with HTTP
     500 (:data:`END_OF_WORK_STATUS`) ends the loop and stays expected,

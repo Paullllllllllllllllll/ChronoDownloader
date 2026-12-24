@@ -30,13 +30,7 @@ from chronodownloader._runtime import Wiring
 from chronodownloader.cli.summary import exit_code, report_fields
 from chronodownloader.common.decisions import ENDPOINTS
 from chronodownloader.matching.gate import GATE_PAGE_PX
-from chronodownloader.output.store import (
-    DATABASE_NAME,
-    GateCheck,
-    Store,
-    read_gate_checks,
-    read_page_labels,
-)
+from chronodownloader.output.store import DATABASE_NAME, GateCheck, Store
 from chronodownloader.providers.base import Capabilities, StagedFile
 from chronodownloader.settings import Settings, TitlePages
 from chronodownloader.spec import (
@@ -55,6 +49,7 @@ from tests.run.support import (
     record,
     write_csv,
 )
+from tests.support.database import read_gate_checks, read_page_labels
 
 COOK = record("mdz", "bsb1", "Le cuisinier françois")
 KOCH = record("mdz", "bsb2", "Ein new Kochbuch")

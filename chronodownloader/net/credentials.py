@@ -1,9 +1,4 @@
-"""Credential detection for the insecure-retry guard and log redaction.
-
-Copied from ChronoDownloader v1.30.3 ``api/core/network.py`` (lines 267-398)
-on 19.10.2026. Changed: typed mappings, and :func:`redact_url` catches only
-the ``ValueError`` a malformed URL raises.
-"""
+"""Credential detection for the insecure-retry guard and log redaction."""
 
 from __future__ import annotations
 

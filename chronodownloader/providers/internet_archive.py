@@ -1,17 +1,12 @@
 """Internet Archive: advanced search, item metadata, files and page images.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/internet_archive.py`` on
-19.10.2026. The search query, the record fields and the file rules for the
-whole-document file carry over. Changed: page images come from the Archive's
-own page service, ``https://archive.org/download/<id>/page/n<k>.jpg`` (the
-BookReader image endpoint behind a redirect; verified on 19.10.2026 for
-``bub_gb_fu0qAAAAYAAJ``, page ``n0`` 319 kB in 4 s), because the IIIF image
-server stalls on large items; a page the service cannot deliver falls back
-to the canvas of the item's IIIF manifest. Thumbnails and covers, which
-never counted as content, are no longer fetched, and DjVu files are not
-taken as renderings (staging accepts PDF and EPUB only). A search error the
-Archive returns in a 200 body raises :class:`InvalidResponse` instead of
-yielding no results.
+Page images come from the Archive's own page service,
+``https://archive.org/download/<id>/page/n<k>.jpg`` (the BookReader image
+endpoint behind a redirect), because the IIIF image server stalls on large
+items; a page the service cannot deliver falls back to the canvas of the
+item's IIIF manifest. DjVu files are not taken as renderings, since staging
+accepts PDF and EPUB only. The Archive returns some search errors in a 200
+body; these raise :class:`InvalidResponse`.
 
 ``source_id`` is the item identifier.
 """
@@ -138,11 +133,10 @@ def _file_name(entry: Mapping[str, Any]) -> str:
 def rendering_files(metadata: Mapping[str, Any]) -> list[str]:
     """Return the names of the item's whole-document files, preferred first.
 
-    The v1.30.3 file rules: PDF before EPUB, in file-list order within a
-    type; a derivative whose name contains ``_text`` is skipped; a file
-    matches by its own extension, or by its declared format when the name
-    has none (a substring test against the format alone also matched the
-    DjVu text and XML derivatives).
+    PDF comes before EPUB, in file-list order within a type; a derivative
+    whose name contains ``_text`` is skipped. A file matches by its own
+    extension, or by its declared format when the name has none: the format
+    alone would also match the DjVu text and XML derivatives.
     """
     names: list[str] = []
     for ext in RENDERING_EXTENSIONS:

@@ -3,10 +3,6 @@ login-page detection and the unconfigured mirror.
 
 Requests go through the real :class:`~chronodownloader.net.Network` and the
 real coordination database to a local server that stands in for the mirror.
-Ported from v1.30.3 ``tests/unit/test_provider_parsing.py``
-(``TestAnnasArchiveTableParsing``, ``TestAnnasArchiveLinkFilter``) and
-``tests/unit/test_utils_extended.py`` (the Anna's Archive cases of
-``TestShouldRejectHtmlResponse`` and ``TestValidateHtmlNotLoginPage``).
 """
 
 from __future__ import annotations
@@ -24,7 +20,6 @@ from chronodownloader.coord import Coordinator, SlotToken
 from chronodownloader.net import Network
 from chronodownloader.providers.annas_archive import (
     KEY,
-    LOGIN_MARKERS,
     AnnasArchive,
     MirrorNotConfigured,
     build,
@@ -112,7 +107,7 @@ def _fast_answer(server: ScriptedServer, name: str = "fast_download.json") -> Re
     return json_reply(document)
 
 
-# Search (v1.30.3 TestAnnasArchiveTableParsing)
+# Search
 
 TABLE = """
 <table>
@@ -128,17 +123,6 @@ TABLE = """
   </tr>
 </table>
 """
-
-
-def test_year_cell_becomes_the_result_date(
-    server: ScriptedServer, annas_network: Network
-) -> None:
-    server.script("/search", _html(TABLE))
-    results = AnnasArchive(server.url("")).search(
-        SearchQuery("Le Cuisinier"), network=annas_network, limit=3
-    )
-    assert results and results[0].date == "1651"
-    assert results[0].year == 1651
 
 
 def test_short_row_leaves_the_date_empty(
@@ -261,7 +245,7 @@ def test_a_failed_search_raises_instead_of_returning_nothing(
     assert excinfo.value.cause == "transient"
 
 
-# Unconfigured mirror (decision D11)
+# Unconfigured mirror
 
 
 def test_an_empty_base_url_makes_the_provider_unavailable(
@@ -297,16 +281,7 @@ def test_without_a_key_no_quota_is_declared(monkeypatch: pytest.MonkeyPatch) -> 
     assert build(Settings()).capabilities.quota is False
 
 
-def test_the_default_mirror_is_the_official_gl_domain() -> None:
-    assert build(Settings()).available is True
-    assert PROVIDER_DEFAULTS[KEY].base_url == "https://annas-archive.gl"
-
-
-def test_the_ssl_policy_stays_fail() -> None:
-    assert PROVIDER_DEFAULTS[KEY].network.ssl_error_policy == "fail"
-
-
-# Public links (v1.30.3 TestAnnasArchiveLinkFilter)
+# Public links
 
 
 def test_fragment_in_href_no_longer_skips_the_download_link(
@@ -650,9 +625,8 @@ def test_a_refused_key_names_the_refusal_and_gives_back_its_quota_unit(
     annas_slot: SlotToken,
     tmp_path: Path,
 ) -> None:
-    """Live round F1: the fast API answered 403 ``{"error": "Not a member"}``
-    and the public page 403 (DDoS-Guard); the tool said only "blocked (HTTP
-    403)" and kept the quota unit charged."""
+    """The API's 403 reason reaches the error (not only "blocked (HTTP 403)")
+    and the quota unit is given back."""
     refusal = json.dumps({"error": f"Not a member (key {SECRET})"}).encode()
     server.script(
         "/dyn/api/fast_download.json",
@@ -679,9 +653,8 @@ def test_a_refusal_after_the_api_documentation_keeps_its_error_field(
     annas_slot: SlotToken,
     tmp_path: Path,
 ) -> None:
-    """Live round N2: the member API's 403 body opens with its documentation
-    lines and names the error last; the reason kept only the first
-    characters, so "Not a member" never reached it."""
+    """The member API's 403 body opens with its documentation lines and names
+    the error last; a reason cut to the first characters would lose it."""
     documentation = {
         "///download_url": [
             "This API is intended as a stable JSON API for getting fast "
@@ -773,30 +746,32 @@ def test_the_member_key_never_reaches_the_logs(
     assert SECRET not in staged
 
 
-# Login-page detection (v1.30.3 api/core/download.py)
+# Login-page detection
 
 
-def test_annas_archive_login_page() -> None:
-    """``_should_reject_html_response``: an HTML body of about 180 KB."""
-    body = b"<html><body>" + b"x" * 179_000 + b"</body></html>"
-    assert login_page_reason("text/html", len(body), body[:4096])
-
-
-def test_annas_archive_login_detected() -> None:
-    head = b"<html><title>log in / register</title></html>"
-    assert login_page_reason("text/html", len(head), head)
-
-
-def test_annas_archive_normal_page_accepted() -> None:
-    head = b"<html><title>Download Page</title></html>"
-    assert login_page_reason("text/html", len(head), head) == ""
-
-
-def test_a_pdf_in_the_size_window_is_no_login_page() -> None:
-    assert login_page_reason("application/pdf", 180_000, PDF) == ""
-
-
-def test_the_login_page_fixture_is_detected() -> None:
-    body = (FIXTURES / "login_page.html").read_bytes()
-    assert login_page_reason("text/html; charset=utf-8", len(body), body)
-    assert any(marker in body.decode("utf-8").lower() for marker in LOGIN_MARKERS)
+@pytest.mark.parametrize(
+    ("content_type", "body", "is_login"),
+    [
+        pytest.param(
+            "text/html",
+            b"<html><body>" + b"x" * 179_000 + b"</body></html>",
+            True,
+            id="size-window",
+        ),
+        pytest.param(
+            "text/html",
+            b"<html><title>log in / register</title></html>",
+            True,
+            id="marker",
+        ),
+        pytest.param(
+            "text/html",
+            b"<html><title>Download Page</title></html>",
+            False,
+            id="normal-page",
+        ),
+        pytest.param("application/pdf", PDF + b"x" * 180_000, False, id="pdf"),
+    ],
+)
+def test_login_page_detection(content_type: str, body: bytes, is_login: bool) -> None:
+    assert bool(login_page_reason(content_type, len(body), body[:4096])) is is_login

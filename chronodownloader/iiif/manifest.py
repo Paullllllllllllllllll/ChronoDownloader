@@ -1,11 +1,5 @@
 """IIIF Presentation manifests (v2 and v3): canvases, page sources, metadata.
 
-Ported from ChronoDownloader v1.30.3 ``api/iiif/_parsing.py`` (manifest walk
-and extractors) and ``api/iiif/_direct.py`` (metadata) on 19.10.2026.
-Changed: type checks replace the broad exception guards, so a malformed
-canvas is skipped by inspection; canvases carry their position and label;
-the functions take any mapping and keep no state.
-
 A v2 manifest is walked through every ``sequences[n].canvases`` (a
 dict-valued ``sequences`` counts as one sequence) to the first image's
 ``resource``, descending into an ``oa:Choice``; a v3 manifest through
@@ -31,10 +25,7 @@ __all__ = [
     "PageSource",
     "SourceKind",
     "extract_canvases",
-    "extract_direct_image_urls",
-    "extract_image_service_bases",
     "extract_manifest_metadata",
-    "extract_page_sources",
     "localized_text",
 ]
 
@@ -146,20 +137,6 @@ def _v3_canvases(manifest: Json) -> Iterator[tuple[Json, Json | None]]:
         yield canvas, body if isinstance(body, Mapping) else None
 
 
-def _v2_entries(manifest: Json) -> Iterator[tuple[Json, Json]]:
-    """Yield each v2 canvas that has a primary image resource, with it."""
-    for canvas, resource in _v2_canvases(manifest):
-        if resource is not None:
-            yield canvas, resource
-
-
-def _v3_entries(manifest: Json) -> Iterator[tuple[Json, Json]]:
-    """Yield each v3 canvas that has a primary annotation body, with it."""
-    for canvas, body in _v3_canvases(manifest):
-        if body is not None:
-            yield canvas, body
-
-
 def _first_service_id(service: Any) -> str | None:
     """Return the first ``@id``/``id`` among one or more service blocks.
 
@@ -204,48 +181,6 @@ def _v3_direct_url(body: Json) -> str | None:
     return url if isinstance(url, str) and url else None
 
 
-def _unique[T](values: Iterator[T]) -> list[T]:
-    seen: set[T] = set()
-    unique: list[T] = []
-    for value in values:
-        if value not in seen:
-            seen.add(value)
-            unique.append(value)
-    return unique
-
-
-def extract_image_service_bases(manifest: Json) -> list[str]:
-    """Return the Image API service bases of the manifest's canvases."""
-
-    def bases() -> Iterator[str]:
-        for _canvas, resource in _v2_entries(manifest):
-            base = _v2_service_base(resource)
-            if base:
-                yield base
-        for _canvas, body in _v3_entries(manifest):
-            base = _v3_service_base(body)
-            if base:
-                yield base
-
-    return _unique(bases())
-
-
-def extract_direct_image_urls(manifest: Json) -> list[str]:
-    """Return the whole-image URLs the canvases carry."""
-
-    def urls() -> Iterator[str]:
-        for _canvas, resource in _v2_entries(manifest):
-            url = _v2_direct_url(resource)
-            if url:
-                yield url
-        for _canvas, body in _v3_entries(manifest):
-            url = _v3_direct_url(body)
-            if url:
-                yield url
-
-    return _unique(urls())
-
-
 def _source(base: str | None, url: str | None) -> PageSource | None:
     if base:
         return PageSource("service", base)
@@ -280,21 +215,6 @@ def extract_canvases(manifest: Json) -> list[Canvas]:
         Canvas(index, source, label)
         for index, (source, label) in enumerate(_canvas_sources(manifest), 1)
     ]
-
-
-def extract_page_sources(manifest: Json) -> list[PageSource]:
-    """Return the distinct download sources of the canvases, in canvas order.
-
-    Unlike :func:`extract_image_service_bases` and
-    :func:`extract_direct_image_urls`, a manifest mixing service-backed and
-    direct-only canvases keeps every page; canvases without a source are
-    left out.
-    """
-    return _unique(
-        canvas.source
-        for canvas in extract_canvases(manifest)
-        if canvas.source is not None
-    )
 
 
 def localized_text(value: Any) -> str:

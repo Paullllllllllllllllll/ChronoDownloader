@@ -1,16 +1,10 @@
 """Library of Congress: loc.gov JSON search, downloads through IIIF.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/loc.py`` on 19.10.2026.
-Kept: the Books collection searched first and the general search when it has
-no results, the record fields (last path segment of ``id``, first of
-``contributor_names``, ``date`` else the first of ``dates``), the item JSON
-fetched with ``fo=json`` joined by the right separator, the manifest taken
-from the candidate or the item's ``resources``, and the fallback to the
-item's representative image (the last, largest entry of ``image_url``).
-Changed: a failed request raises instead of returning no results (search and
-manifests answered HTTP 403 in the 19.10.2026 baseline); the representative
-image is staged as a preview that never completes the work; a bare id is
-looked up at ``https://www.loc.gov/item/<id>/``.
+The Books collection is searched first and the general search when it has no
+results. The manifest comes from the candidate or from the item JSON's
+``resources``; when it yields nothing, the item's representative image is
+staged as a preview, which never completes the work. A bare id is looked up
+at ``https://www.loc.gov/item/<id>/``.
 """
 
 from __future__ import annotations
@@ -90,7 +84,7 @@ def _result_manifest(item: Mapping[str, Any]) -> str | None:
 
 
 def _first_name(contributors: Any) -> str | None:
-    # A bare string must not be indexed (that took its first character).
+    # A bare string must not be indexed: that takes its first character.
     if isinstance(contributors, list) and contributors:
         return str(contributors[0])
     if isinstance(contributors, str) and contributors:

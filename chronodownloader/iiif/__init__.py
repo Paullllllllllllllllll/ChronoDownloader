@@ -14,10 +14,7 @@ from .manifest import (
     ManifestMetadata,
     PageSource,
     extract_canvases,
-    extract_direct_image_urls,
-    extract_image_service_bases,
     extract_manifest_metadata,
-    extract_page_sources,
     localized_text,
 )
 from .renderings import (
@@ -27,10 +24,8 @@ from .renderings import (
     collect_all_renderings,
     select_renderings,
 )
-from .summary import ManifestSummary, summarize_manifest
 from .urls import (
     IIIF_MANIFEST_PATTERNS,
-    detect_provider_from_url,
     extract_item_id_from_url,
     is_iiif_manifest_url,
 )
@@ -42,21 +37,15 @@ __all__ = [
     "SPECULATIVE_CANDIDATES",
     "Canvas",
     "ManifestMetadata",
-    "ManifestSummary",
     "PageSource",
     "Rendering",
     "collect_all_renderings",
-    "detect_provider_from_url",
     "extract_canvases",
-    "extract_direct_image_urls",
-    "extract_image_service_bases",
     "extract_item_id_from_url",
     "extract_manifest_metadata",
-    "extract_page_sources",
     "image_url_candidates",
     "info_url",
     "is_iiif_manifest_url",
     "localized_text",
     "select_renderings",
-    "summarize_manifest",
 ]

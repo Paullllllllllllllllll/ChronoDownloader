@@ -1,21 +1,19 @@
 """Anna's Archive: HTML search, the member fast-download API and public links.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/annas_archive.py`` and
-the Anna's Archive login-page checks of ``api/core/download.py`` (lines
-213-219, 323-328, 369-401) on 19.10.2026. Changed: the mirror comes from
-``providers.annas_archive.base_url`` (empty: the adapter raises
-:class:`MirrorNotConfigured`); the fast-download API call is reserved against
-the daily quota through the coordinator (``quota=True``), and a spent quota,
-local or reported by the server, stops the download with ``quota_spent``
-instead of raising ``QuotaDeferredException``; the thread-local "fast API
-used" flag became ``DownloadResult.quota_charged``; the best title among a
-row's title snippets is no longer chosen by fuzzy score against the query
-(matching belongs to the policy layer) but is the row's first snippet, the
-anchor text of its ``/md5/`` link, with every snippet kept in
-``raw["title_candidates"]``; a search page that is not an Anna's Archive page
-(a parked or moved mirror) raises :class:`InvalidResponse` instead of
-returning no candidates. The member key is sent only as the API's ``key``
-parameter and never logged, staged or shown in ``repr``.
+Mirrors get parked or move, so a search page that does not name Anna's
+Archive raises :class:`InvalidResponse`: read as an empty result, it would
+hide the dead mirror.
+
+A fast-download API call is reserved against the daily quota through the
+coordinator. A spent quota, local or reported by the server, stops the
+download with ``quota_spent``.
+
+A result row carries several title snippets. The record's title is the first,
+the anchor text of the row's ``/md5/`` link; ``raw["title_candidates"]`` keeps
+them all, since weighing them against the query belongs to the matching layer.
+
+The member key is sent only as the API's ``key`` parameter and never logged,
+staged or shown in ``repr``.
 """
 
 from __future__ import annotations

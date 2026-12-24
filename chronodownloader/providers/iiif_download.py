@@ -1,15 +1,8 @@
 """Download a IIIF item: manifest, rendering and page images, with completeness.
 
-The provider-side half of the IIIF support, ported from ChronoDownloader
-v1.30.3 ``api/iiif/_strategies.py``, ``_renderings.py``, ``_direct.py`` and
-the download primitive of ``_parsing.py`` on 19.10.2026. Changed: every
-request goes through the run's network client with the held download slot
-(under which key: see "Foreign hosts"); files are staged by item (``p00001.jpg``,
-``rendering.pdf``, ``metadata/manifest.json``); the result counts expected,
-present and missing items per part instead of reporting success when one
-page arrived (v1.30.3 recorded 3 of 500 pages as complete); a failed page
-never stops the others, while an open breaker, a spent quota, a lost slot or
-the size budget does.
+The result counts expected, present and missing items per part, so a work
+that lacks pages never reads as complete. A failed page does not stop the
+others; an open breaker, a spent quota, a lost slot or the size budget does.
 
 A page with an Image API service is tried at up to
 :data:`~chronodownloader.iiif.SPECULATIVE_CANDIDATES` speculative sizes,

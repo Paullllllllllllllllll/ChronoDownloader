@@ -1,12 +1,9 @@
 """Polona.pl: JSON search through the search-service gateway, IIIF downloads.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/polona.py`` on
-19.10.2026. Polona is a single-page application; its Spring gateway at
+Polona is a single-page application; its Spring gateway at
 ``https://polona.pl/api`` answers searches and serves the manifests. Pages
 answer HTTP 400 at ``full/full`` and are fetched at the next size candidate
-(``full/max``), which the shared IIIF download tries after a 400. Changed:
-an answer that is not a JSON object raises :class:`InvalidResponse` instead
-of yielding no results.
+(``full/max``), which the shared IIIF download tries after a 400.
 """
 
 from __future__ import annotations

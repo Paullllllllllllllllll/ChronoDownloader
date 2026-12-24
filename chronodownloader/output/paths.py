@@ -1,21 +1,15 @@
 """Work-folder names, final file names and the folder layout of a work.
 
-Ported from v1.30.3 (``api/core/naming.py`` and the naming parts of
-``api/core/download.py``); work-folder, page-image and rendering names are
-the ones v1.30.3 produced for the same inputs.
-
 Layout. A work folder ``<output>/<work stem>/`` holds ``objects/`` (page
 images and renderings), ``metadata/`` (JSON documents and the preview
 image), and the staging folder ``objects/.staging/<generation>/`` of the
 lease generation that downloads into it.
 
-Work stem. :func:`work_folder_name` is v1.30.3's
-``build_work_directory_name``: ``<entry slug>_<title slug>``, optionally
-followed by a creator slug and the year (:class:`~chronodownloader.settings.
-Naming`). The title slug is cut to ``title_slug_max_len``; a title with no
-Latin letters or digits slugs to ``t_<8 hex digits>``, the SHA-1 of its NFC
-form. Windows device names (``con``, ``nul``, ``com1`` ...) are wrapped in
-underscores.
+Work stem. :func:`work_folder_name` builds ``<entry slug>_<title slug>``,
+optionally followed by a creator slug and the year
+(:class:`~chronodownloader.settings.Naming`). The title slug is cut to
+``title_slug_max_len``. Windows device names (``con``, ``nul``, ``com1`` ...)
+are wrapped in underscores.
 
 Final names (:func:`object_path`), with ``<stem50>`` the work stem cut to 50
 characters (trailing underscores of a cut stem dropped) and ``<slug>`` the
@@ -28,27 +22,16 @@ provider slug (:data:`PROVIDER_SLUGS`):
   the index, ``rendering_p00026_00050`` (BNE page ranges of
   :data:`~chronodownloader.providers.bne.PDF_PAGE_CHUNK` pages) its range
   number counted from the first page; number 1 has no suffix, number *k*
-  becomes ``objects/<stem50>_<slug>_<k><ext>``. v1.30.3 numbered these
-  files in the order they arrived, so the names are equal whenever no
-  earlier file failed;
+  becomes ``objects/<stem50>_<slug>_<k><ext>``;
 - metadata ``<item>`` (kind ``metadata``, the preview image included):
   ``metadata/<stem>_<slug>_<item><ext>``, where ``<stem>_<slug>`` is cut to
-  100 characters as v1.30.3 cut its metadata names. This differs from
-  v1.30.3, which numbered metadata documents in save order
-  (``<stem>_<slug>.json``, ``<stem>_<slug>_2.json`` ...); old output
-  folders are not migrated.
-
-Provider keys. The slugs are keyed by the v1.0.0 provider keys. Gallica's
-key is ``bnf_gallica`` (v1.30.3's settings key was ``gallica``); both
-versions name its files with the slug ``gallica``, so nothing on disk
-changes.
+  100 characters.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
-import sys
 import unicodedata
 from pathlib import Path, PurePath, PurePosixPath
 from types import MappingProxyType
@@ -64,10 +47,8 @@ __all__ = [
     "OBJECTS_DIR",
     "PROVIDER_SLUGS",
     "STAGING_DIR",
-    "WINDOWS_PATH_WARN",
     "inspect_dir",
     "object_path",
-    "path_at_risk",
     "provider_slug",
     "sanitize_filename",
     "staging_dir",
@@ -87,13 +68,6 @@ STAGING_DIR = f"{OBJECTS_DIR}/.staging"
 
 INSPECT_DIR = "_inspect"
 """The output root's scratch folder of ``inspect``, one subfolder per work."""
-
-WINDOWS_PATH_WARN = 170
-"""Work-folder path length above which files risk Windows' MAX_PATH (260).
-
-Files land about 90 characters deeper than the work folder
-(``objects/<stem50>_<slug>_image_000.jpg``), so a folder path past 170
-characters leaves too little room."""
 
 OBJECT_STEM_MAX_LEN = 50
 METADATA_BASE_MAX_LEN = 100
@@ -123,9 +97,8 @@ PROVIDER_SLUGS = MappingProxyType(
 )
 """The short provider name in file names, per provider key."""
 
-# Latin letters NFKD does not decompose; the same table v1.30.3's slugs and
-# match scores used, so a title folds to the same letters in both
-# (``matching/fuzzy.py`` imports it).
+# Latin letters NFKD does not decompose. ``matching/fuzzy.py`` imports the table,
+# so a title folds to the same letters in slugs and match scores.
 NON_DECOMPOSABLE_TRANSLIT = str.maketrans(
     {
         "ß": "ss",
@@ -246,7 +219,7 @@ def work_folder_name(
     year: str | int | None = None,
     naming: Naming | None = None,
 ) -> str:
-    """Return the work folder's name (the work stem), as v1.30.3 built it.
+    """Return the work folder's name (the work stem).
 
     ``<entry slug>_<title slug>``, then the creator slug and the year when
     *naming* includes them and they are given. A missing title gives
@@ -361,14 +334,3 @@ def inspect_dir(root: Path, entry_id: str) -> Path:
         digest = hashlib.sha1(entry_id.encode("utf-8")).hexdigest()[:8]
         name = f"{name}_{digest}"
     return root / INSPECT_DIR / name
-
-
-def path_at_risk(path: str | PurePath, *, windows: bool | None = None) -> bool:
-    """Return True when a work-folder *path* risks Windows' MAX_PATH limit.
-
-    The check is advisory: on Windows (*windows* defaults to the running
-    platform) a path longer than :data:`WINDOWS_PATH_WARN` characters is at
-    risk. Pass an absolute path; the function does not resolve it.
-    """
-    on_windows = sys.platform == "win32" if windows is None else windows
-    return on_windows and len(str(path)) > WINDOWS_PATH_WARN

@@ -1,19 +1,14 @@
 """IIIF Image API request URLs for a whole page at full or capped size.
 
-Ported from ChronoDownloader v1.30.3 ``api/iiif/_parsing.py``
-(``image_url_candidates``) on 19.10.2026. Changed: an optional size cap in
-pixels (a provider's image size cap, or the reduced size of a page sample),
-and no info.json cache: callers fetch ``info.json`` themselves.
-
-Without a cap the candidates are the v1.30.3 list: ``full/full``,
-``full/max``, ``pct:100``, ``native`` and ``color``; with an ``info.json``
-the largest advertised width (clamped by ``maxWidth``, which is a ceiling)
-comes first, else fixed widths of 2,000 and 1,000 px are appended. With a cap
-no candidate asks for more than the cap in either dimension: without
-``info.json`` only the confined size ``!cap,cap``; with it the whole image
-when it fits, else the width that scales its longer side to the cap, else
-the largest advertised size that fits. A server that offers PNG gets the PNG
-variant of every candidate first.
+Without a cap the candidates are the size forms servers differ in accepting:
+``full/full``, ``full/max``, ``pct:100``, ``native`` and ``color``. With an
+``info.json`` the largest advertised width (clamped by ``maxWidth``, which is
+a ceiling) comes first, else fixed widths of 2,000 and 1,000 px are appended.
+With a cap no candidate asks for more than the cap in either dimension:
+without ``info.json`` only the confined size ``!cap,cap``; with it the whole
+image when it fits, else the width that scales its longer side to the cap,
+else the largest advertised size that fits. A server that offers PNG gets the
+PNG variant of every candidate first.
 """
 
 from __future__ import annotations

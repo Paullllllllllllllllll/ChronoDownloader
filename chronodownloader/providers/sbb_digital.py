@@ -1,17 +1,12 @@
 """Staatsbibliothek zu Berlin digital collections: StaBiKat SRU search, METS files.
 
-Ported from ChronoDownloader v1.30.3 ``api/providers/sbb_digital.py`` on
-19.10.2026. Search queries the K10plus SRU endpoint of StaBiKat
-(``sru.k10plus.de``) with up to five query variants, most specific first, and
-stops at the first variant with records. Downloads read the item's METS
-document from the digital collections' resolver and fetch its PDF and page
-image files directly.
-
-Changed: the SRU host, since ``sru.gbv.de`` no longer accepts connections
-(24.10.2026); a failed SRU request is no longer read as "no records". A
-variant the server rejects (4xx other than 404) moves on to the next one; any
-other failure (a timeout above all) ends the search and is raised with its
-cause, so the next variant is not sent to an unreachable host.
+Search queries the K10plus SRU endpoint of StaBiKat (``sru.k10plus.de``;
+``sru.gbv.de`` accepts no connections) and stops at the first query variant
+with records. A variant the server rejects (4xx other than 404) moves on to
+the next one; any other failure (a timeout above all) ends the search and is
+raised with its cause, so the next variant is not sent to an unreachable
+host. Downloads read the item's METS document from the digital collections'
+resolver and fetch its PDF and page image files directly.
 """
 
 from __future__ import annotations
@@ -123,7 +118,7 @@ def candidate_queries(
     """Return the CQL query variants for a work, most specific first.
 
     K10plus indexes words (``pica.xtit`` title, ``pica.xper`` person,
-    ``pica.xjah`` year) and answers a phrase or the old ``pica.tit`` index
+    ``pica.xjah`` year) and answers a phrase or the ``pica.tit`` index
     with no records or a diagnostic. The variants are every title word with
     the creator's last name, every title word alone, and the two longest
     title words with the year, which still finds a record whose title is
@@ -151,9 +146,8 @@ def _own_ppn(mods: ET.Element) -> str | None:
     """Return the record's own PPN, ``PPN``-prefixed, or None.
 
     Direct children only: ``.//`` descends into ``<relatedItem
-    type="host">``, whose recordInfo names the series, so a volume was
-    downloaded under the series PPN. An identifier whose ``source`` names a
-    PPN wins over the first identifier.
+    type="host">``, whose recordInfo names the series, not the volume. An
+    identifier whose ``source`` names a PPN wins over the first identifier.
     """
     record_id = None
     for rec_id in mods.findall("mods:recordInfo/mods:recordIdentifier", _SRU_NS):
@@ -218,8 +212,8 @@ def collect_mets_urls(mets_xml: bytes | str) -> tuple[list[str], list[str]]:
 
     A METS file section holds one ``fileGrp`` per derivative (``THUMBS``,
     ``MIN``, ``DEFAULT``, ``MAX`` in the DFG-Viewer profile), each with one
-    file per page; collecting across all of them fetched every page several
-    times. The images come from one group, chosen by
+    file per page; collecting across all of them would fetch every page
+    several times. The images come from one group, chosen by
     :data:`IMAGE_FILEGRP_PRIORITY`; unlabeled or unknown groups fall back to
     every image found. PDFs are collected across all groups, once per href.
 
@@ -381,8 +375,8 @@ class SbbDigital:
 
     ``source_id`` is the record's own PPN, ``PPN``-prefixed. A METS file
     group of PDFs is the item's rendering: one PDF is the ``rendering`` item,
-    several (one per page) are ``rendering_00001`` and so on and, as in
-    v1.30.3, the page limit applies to them as to the page images.
+    several (one per page) are ``rendering_00001`` and so on, and the page
+    limit applies to them as to the page images.
     """
 
     hosts: ClassVar[frozenset[str]] = frozenset(

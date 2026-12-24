@@ -43,7 +43,8 @@ that lacks the author or carries an addition. Search again with `search --title
 "<title>" --creator <name> --year <year>`, which prints candidates and writes
 nothing; try the title without its additions and the catalog's spelling. SBB
 searches its catalog word by word, so "Brandenbursche" finds nothing where the
-catalog has "Brandenburgische". Download a found item with `fetch`, as in step 3.
+catalog has "Brandenburgische"; `nb_norway` needs every word of the title and the
+creator to match, so shorten the title there. Download a found item with `fetch`, as in step 3.
 
 ## Stop and report
 

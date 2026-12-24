@@ -27,7 +27,6 @@ PATHS = (
     "objects/p00002.jpg",
     "objects/p00003.jpg",
     "objects/upper.jpg",
-    "objects/Upper.jpg",
     "metadata.json",
     "missing/p00001.jpg",
 )

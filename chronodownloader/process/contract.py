@@ -4,10 +4,6 @@ Exit codes: 0 when every item completed, 1 when an item failed or no item
 could be processed, 2 for usage and configuration errors, 130 on interrupt.
 With ``--json`` a front end writes exactly one JSON summary line to stdout on
 every exit path; every summary carries a ``dry_run`` flag.
-
-Copied from ChronoTranscriber v1.0.0 ``common/contract.py`` on 19.10.2026,
-trimmed: removed the token usage field (``usage_field``, ``USAGE_KEY``,
-``TOTAL_ROLE`` and the ``usage`` import).
 """
 
 from __future__ import annotations
@@ -66,11 +62,6 @@ class SummaryEmitter:
     def enabled(self) -> bool:
         """Whether a summary line was requested."""
         return self._stream is not None
-
-    @property
-    def emitted(self) -> bool:
-        """Whether the summary line has been written."""
-        return self._emitted
 
     def emit(self, fields: Mapping[str, Any]) -> bool:
         """Write ``{"dry_run": ..., **fields}``; return True if written now."""

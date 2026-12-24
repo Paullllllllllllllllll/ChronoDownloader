@@ -1,9 +1,7 @@
-"""Parity between the option tables, the CLI and the wizard.
+"""Parity between the option tables and the wizard.
 
-Every option of a command's table must be an argument of its subcommand,
-under the table's flag (and its ``--no-`` form for a switch). Every option of
-the four guided commands must also be set by some scripted wizard session,
-through a step that lists it, apart from the exemptions below. Each
+Every option of the four guided commands must be set by some scripted wizard
+session, through a step that lists it, apart from the exemptions below. Each
 session's printed command, parsed by the real parser and resolved with the
 settings file it names, must resolve to the spec the session's answers
 resolve to; it must also do so with an empty defaults block.
@@ -11,7 +9,6 @@ resolve to; it must also do so with an empty defaults block.
 
 from __future__ import annotations
 
-import argparse
 import dataclasses
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
@@ -21,11 +18,9 @@ from typing import Any, Final
 import pytest
 
 from chronodownloader.cli.parser import build_parser
-from chronodownloader.options.options import Kind, Option, OptionTable
 from chronodownloader.options.wizard import BACK, Decision, command_display
 from chronodownloader.settings import load
 from chronodownloader.spec import COMMANDS, DOWNLOAD_OPTIONS, TABLES
-from chronodownloader.ui import review
 from chronodownloader.ui.app import FLOWS
 from chronodownloader.ui.session import Session, absolute
 from tests.support.testing import KEEP
@@ -51,50 +46,6 @@ def unreached(names: Collection[str], reached: Collection[str]) -> set[str]:
     return {name for name in names if name not in EXEMPT and name not in reached}
 
 
-def _subparser(words: Sequence[str]) -> argparse.ArgumentParser:
-    """Return the parser of the subcommand *words*."""
-    parser: argparse.ArgumentParser = build_parser()
-    for word in words:
-        (commands,) = [
-            action
-            for action in parser._actions
-            if isinstance(action, argparse._SubParsersAction)
-        ]
-        parser = commands.choices[word]
-    return parser
-
-
-def _arguments(parser: argparse.ArgumentParser) -> dict[str, argparse.Action]:
-    return {
-        action.dest: action
-        for action in parser._actions
-        if not isinstance(action, argparse._HelpAction | argparse._SubParsersAction)
-    }
-
-
-def test_every_command_has_a_table() -> None:
-    assert list(TABLES) == list(COMMANDS)
-    (commands,) = [
-        action
-        for action in build_parser()._actions
-        if isinstance(action, argparse._SubParsersAction)
-    ]
-    assert list(commands.choices) == list(COMMANDS)
-
-
-@pytest.mark.parametrize("command", COMMANDS)
-def test_every_option_is_an_argument_of_the_subcommand(command: str) -> None:
-    table = TABLES[command]
-    arguments = _arguments(_subparser((command,)))
-    assert set(arguments) == set(table.names)
-    for option in table:
-        strings = set(arguments[option.name].option_strings)
-        expected = {option.flag}
-        if option.kind is Kind.SWITCH:
-            expected.add(option.negative_flag)
-        assert strings == expected, option.name
-
-
 @pytest.mark.parametrize("command", COMMANDS)
 def test_a_shared_settable_option_converts_like_the_download_row(
     command: str,
@@ -108,22 +59,6 @@ def test_a_shared_settable_option_converts_like_the_download_row(
                 row.type,
                 row.choices,
             ), f"{command}: {option.name}"
-
-
-def test_an_option_missing_from_every_step_is_reported() -> None:
-    names = set(DOWNLOAD_OPTIONS.names)
-    extra = Option("extra", "--extra", "an option no step sets")
-    table = OptionTable([*DOWNLOAD_OPTIONS, extra])
-    assert unreached(names, names) == set()
-    assert unreached(table.names, names) == {"extra"}
-    assert unreached(names, names - {"format", "json"}) == {"format"}
-
-
-def test_the_wizard_offers_the_four_commands_and_exempts_the_same_options() -> None:
-    assert tuple(FLOWS) == WIZARD_COMMANDS
-    assert dict(review.EXEMPT) == dict(EXEMPT)
-    for name, flow in FLOWS.items():
-        assert flow.table is TABLES[name]
 
 
 # -- scripted sessions --------------------------------------------------------

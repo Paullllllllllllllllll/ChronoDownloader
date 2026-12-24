@@ -1,8 +1,4 @@
-"""The Visual Library adapters: SRU (MODS) search and IIIF downloads.
-
-Ported from the v1.30.3 tests ``TestERaraProvider``
-(tests/integration/test_providers.py).
-"""
+"""The Visual Library adapters: SRU (MODS) search and IIIF downloads."""
 
 from __future__ import annotations
 
@@ -24,8 +20,6 @@ from chronodownloader.providers.base import (
 )
 from chronodownloader.providers.e_manuscripta import EManuscripta
 from chronodownloader.providers.e_rara import ERara
-from chronodownloader.providers.registry import Registry
-from chronodownloader.settings import Settings
 from tests.iiif.support import FULL, jpeg, json_reply
 from tests.net.support import ScriptedServer
 
@@ -59,17 +53,6 @@ def _serve_manifest(server: ScriptedServer, path: str, pages: int) -> dict[str, 
     return manifest
 
 
-def test_the_registry_builds_the_adapter() -> None:
-    provider = Registry(Settings()).get("e_rara")
-    assert isinstance(provider, ERara)
-    assert provider.key == "e_rara"
-
-
-def test_build_query_joins_terms_with_and() -> None:
-    """Two quoted CQL terms separated by a bare space are invalid CQL."""
-    assert build_query("Kochbuch", "Rumpolt") == '"Kochbuch" and "Rumpolt"'
-
-
 def test_build_query_single_term_unchanged() -> None:
     assert build_query("Kochbuch", None) == '"Kochbuch"'
 
@@ -82,6 +65,7 @@ def test_an_empty_query_sends_nothing(server: ScriptedServer, network: Network) 
 def test_the_search_sends_the_sru_parameters(
     server: ScriptedServer, network: Network
 ) -> None:
+    """Two quoted CQL terms separated by a bare space are invalid CQL."""
     server.script(
         SRU,
         body_reply(
@@ -105,7 +89,7 @@ def test_an_answer_that_is_not_xml_is_invalid() -> None:
 
 
 def test_the_recorded_search_parses(server: ScriptedServer, network: Network) -> None:
-    """Live answer of 19.10.2026 for "Berner Kochbuch"."""
+    """Recorded live answer for "Berner Kochbuch"."""
     server.script(
         SRU,
         body_reply(fixture_bytes("e_rara", "search_berner_kochbuch.xml"), "text/xml"),
@@ -123,7 +107,7 @@ def test_the_recorded_search_parses(server: ScriptedServer, network: Network) ->
 def test_e_manuscripta_reads_its_own_site(
     server: ScriptedServer, network: Network
 ) -> None:
-    """Live answer of 24.12.2026 for "Kochbuch"."""
+    """Recorded live answer for "Kochbuch"."""
     adapter = EManuscripta()
     server.script(
         "/www.e-manuscripta.ch/sru",

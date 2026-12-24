@@ -1,9 +1,8 @@
-"""The ``item_id_from_url`` and ``item_manifest_url`` hooks (live round D3).
+"""The ``item_id_from_url`` and ``item_manifest_url`` hooks.
 
-The URL shapes are those v1.30.3 resolved (``api/identifier_resolver.py``
-manifest templates, ``api/iiif/_direct.py`` item patterns) plus each
-library's item and viewer pages; every URL is first mapped to its provider
-by host, as ``link`` rows and ``fetch --url`` do.
+The URL shapes are each library's manifest, item and viewer pages; every URL
+is first mapped to its provider by host, as ``link`` rows and ``fetch --url``
+do.
 """
 
 from __future__ import annotations

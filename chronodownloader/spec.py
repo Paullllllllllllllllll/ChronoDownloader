@@ -92,7 +92,6 @@ __all__ = [
     "SizeLimits",
     "SpecError",
     "StatusSpec",
-    "UiSpec",
     "VerifySpec",
     "WorkSelection",
     "command_of",
@@ -105,7 +104,6 @@ __all__ = [
     "resolve_providers",
     "resolve_search",
     "resolve_status",
-    "resolve_ui",
     "resolve_verify",
     "to_argv",
 ]
@@ -163,7 +161,7 @@ DECISION_PROVIDERS = ("openai", "openrouter")
 """The ``--decision-provider`` values: the decision dialects."""
 
 DECISION_MODES = ("off", "shadow")
-"""The ``--decisions`` values; ``apply`` comes with the gate's veto."""
+"""The ``--decisions`` values."""
 
 
 class SpecError(ValueError):
@@ -452,11 +450,6 @@ class ProvidersSpec:
     json: bool
 
 
-@dataclass(frozen=True)
-class UiSpec:
-    """The guided run; its only option, ``--settings``, is not part of a spec."""
-
-
 type CommandSpec = (
     DownloadSpec
     | FetchSpec
@@ -467,7 +460,6 @@ type CommandSpec = (
     | StatusSpec
     | DropSpec
     | ProvidersSpec
-    | UiSpec
 )
 
 
@@ -1135,7 +1127,6 @@ _SPECS: Mapping[type, str] = {
     StatusSpec: "status",
     DropSpec: "drop",
     ProvidersSpec: "providers",
-    UiSpec: "ui",
 }
 
 
@@ -1403,14 +1394,6 @@ def resolve_providers(
     """Resolve the providers options."""
     values, sources = _resolve_table(PROVIDERS_OPTIONS, flags, defaults)
     return Resolution(ProvidersSpec(**values), sources)
-
-
-def resolve_ui(
-    flags: Mapping[str, Any], defaults: Mapping[str, Any] | None = None
-) -> Resolution[UiSpec]:
-    """Resolve the ui options; ``--settings`` is read by the caller."""
-    _resolve_table(UI_OPTIONS, flags, defaults)
-    return Resolution(UiSpec(), {})
 
 
 # -- views --------------------------------------------------------------------

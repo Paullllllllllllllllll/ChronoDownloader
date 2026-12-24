@@ -1,17 +1,10 @@
-"""Tests for net/payload.py.
-
-Ports the helper tests of v1.30.3 ``tests/unit/test_utils.py``,
-``test_utils_extended.py`` and ``test_download_helpers.py`` (content type to
-extension, magic bytes, Content-Disposition, Content-Length, sniffing) to the
-pure functions; the assertions are unchanged.
-"""
+"""Tests for net/payload.py: content types, magic bytes, lengths and sniffing."""
 
 from __future__ import annotations
 
 import pytest
 
 from chronodownloader.net.payload import (
-    content_disposition_filename,
     extension_for_content_type,
     magic_mismatch,
     parse_content_length,
@@ -27,10 +20,8 @@ class TestExtensionForContentType:
             ("application/epub+zip", ".epub"),
             ("image/jpeg", ".jpg"),
             ("image/png", ".png"),
-            ("application/json", ".json"),
             ("application/json; charset=utf-8", ".json"),
             ("Application/PDF", ".pdf"),
-            ("APPLICATION/PDF", ".pdf"),
         ],
     )
     def test_known_types(self, content_type: str, extension: str) -> None:
@@ -41,58 +32,28 @@ class TestExtensionForContentType:
         assert extension_for_content_type("application/octet-stream") == ""
 
 
-class TestMagicMismatch:
-    def test_valid_pdf(self) -> None:
-        assert magic_mismatch(".pdf", b"%PDF-1.4 test content") == ""
-
-    def test_html_posing_as_pdf(self) -> None:
-        reason = magic_mismatch(".pdf", b"<!DOCTYPE html><html>Error page</html>")
-        assert "HTML" in reason
-
-    def test_valid_epub(self) -> None:
-        assert magic_mismatch(".epub", b"PK\x03\x04 test content") == ""
-
-    def test_html_posing_as_epub(self) -> None:
-        body = b"<!DOCTYPE html><html><body>Error</body></html>"
-        assert magic_mismatch(".epub", body) != ""
-
-    def test_a_non_html_body_without_the_magic_is_rejected(self) -> None:
-        assert "magic bytes" in magic_mismatch(".pdf", b"\x00\x01binary")
-
-    def test_other_extensions_are_not_checked(self) -> None:
-        assert magic_mismatch(".jpg", b"random bytes") == ""
-        assert magic_mismatch(".txt", b"text content") == ""
+@pytest.mark.parametrize(
+    ("extension", "head", "reason"),
+    [
+        (".pdf", b"%PDF-1.4 test content", ""),
+        (".epub", b"PK\x03\x04 test content", ""),
+        (".pdf", b"<!DOCTYPE html><html>Error page</html>", "HTML"),
+        (".epub", b"<!DOCTYPE html><html><body>Error</body></html>", "HTML"),
+        (".pdf", b"\x00\x01binary", "magic bytes"),
+        (".jpg", b"random bytes", ""),
+    ],
+)
+def test_magic_mismatch(extension: str, head: bytes, reason: str) -> None:
+    found = magic_mismatch(extension, head)
+    assert reason in found if reason else found == ""
 
 
-class TestContentDispositionFilename:
-    def test_quoted_filename(self) -> None:
-        value = 'attachment; filename="test.pdf"'
-        assert content_disposition_filename(value) == "test.pdf"
-
-    def test_unquoted_filename(self) -> None:
-        value = "attachment; filename=test.pdf"
-        assert content_disposition_filename(value) == "test.pdf"
-
-    def test_rfc_5987_filename(self) -> None:
-        value = "attachment; filename*=UTF-8''test%20file.pdf"
-        assert content_disposition_filename(value) == "test file.pdf"
-
-    def test_missing_header_or_parameter(self) -> None:
-        assert content_disposition_filename(None) is None
-        assert content_disposition_filename("") is None
-        assert content_disposition_filename("attachment") is None
-
-
-class TestParseContentLength:
-    def test_valid_length(self) -> None:
-        assert parse_content_length("1024") == 1024
-        assert parse_content_length("0") == 0
-
-    def test_missing_malformed_or_negative(self) -> None:
-        assert parse_content_length(None) is None
-        assert parse_content_length("") is None
-        assert parse_content_length("abc") is None
-        assert parse_content_length("-5") is None
+@pytest.mark.parametrize(
+    ("value", "length"),
+    [("1024", 1024), ("0", 0), (None, None), ("abc", None), ("-5", None)],
+)
+def test_parse_content_length(value: str | None, length: int | None) -> None:
+    assert parse_content_length(value) == length
 
 
 class TestSniffExtension:

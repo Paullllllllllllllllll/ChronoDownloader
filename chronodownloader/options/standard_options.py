@@ -6,14 +6,6 @@ and off-by-default flags. Each tool passes its own defaults, help texts and
 targets, and arranges the rows into its option tables; the rows themselves
 are declared once here. The value converter the rows use is public, so a
 tool's own rows convert values the same way.
-
-Copied from ChronoTranscriber v1.0.0 ``common/standard_options.py`` on
-19.10.2026, trimmed: removed the model block (``model_options`` and its
-constants), the page-image block (``image_options``, ``dpi_value``,
-``jpeg_quality``), the batch rows (``batch_option``, ``check_input_option``,
-``batch_ids_option``, ``adopt_option``, ``abandon_option``,
-``batch_cancel_options``), ``output_options``, ``render_options`` and the
-converters only those rows used (``bounded_float``, ``nonempty_text``).
 """
 
 from __future__ import annotations

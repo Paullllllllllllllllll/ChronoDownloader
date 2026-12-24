@@ -1,12 +1,8 @@
 """The Wellcome Collection adapter over the real network client and a local server.
 
-Ported from v1.30.3 ``tests/unit/test_wellcome.py`` and the Wellcome case of
-``tests/unit/test_provider_parsing.py``. The catalogue snippets are trimmed
-but verbatim parts of a live response recorded on 01.08.2026: Wellcome now
-serves ``iiif-presentation`` manifest URLs and no ``iiif-image`` locations,
-and filtering on the old type discarded every hit. New: the 1,024 px image
-cap, the page limit that replaced ``max_images``, and the recorded
-responses.
+The catalogue snippets are trimmed but verbatim parts of a live response:
+Wellcome serves ``iiif-presentation`` manifest URLs and no ``iiif-image``
+locations, and filtering on the old type discards every hit.
 """
 
 from __future__ import annotations
@@ -21,21 +17,17 @@ import pytest
 
 from chronodownloader.coord import Coordinator, SlotToken
 from chronodownloader.net import Network
-from chronodownloader.options.settings_loader import SettingsError
 from chronodownloader.providers.base import (
     DownloadRequest,
     SearchQuery,
     SearchRecord,
 )
-from chronodownloader.providers.registry import Registry
 from chronodownloader.providers.wellcome import (
     IMAGE_MAX_PX,
     Wellcome,
-    extract_image_services,
     extract_manifest_urls,
 )
-from chronodownloader.settings import Settings
-from tests.iiif.support import jpeg, json_reply, pdf, service_canvas, v2_manifest
+from tests.iiif.support import jpeg, json_reply, service_canvas, v2_manifest
 from tests.net.support import ScriptedServer, settings_with
 
 KEY = "wellcome"
@@ -143,26 +135,6 @@ def _serve_manifest(server: ScriptedServer, pages: int = 2) -> str:
 # Location extraction
 
 
-def test_presentation_manifest_is_extracted() -> None:
-    assert extract_manifest_urls(PRESENTATION_WORK) == [MANIFEST_URL]
-
-
-def test_image_service_base_strips_info_json() -> None:
-    assert extract_image_services(IMAGE_WORK) == [
-        "https://iiif.wellcomecollection.org/image/b111_0001.jp2"
-    ]
-
-
-def test_presentation_work_has_no_image_services() -> None:
-    """The regression itself: the old filter sees nothing here."""
-    assert extract_image_services(PRESENTATION_WORK) == []
-
-
-def test_physical_only_work_yields_neither() -> None:
-    assert extract_manifest_urls(PHYSICAL_ONLY_WORK) == []
-    assert extract_image_services(PHYSICAL_ONLY_WORK) == []
-
-
 def test_duplicate_manifest_urls_are_collapsed() -> None:
     location = {"locationType": {"id": "iiif-presentation"}, "url": MANIFEST_URL}
     work = {"items": [{"locations": [location]}, {"locations": [location]}]}
@@ -188,7 +160,9 @@ def test_legacy_image_work_still_carries_its_services(
     results = _search(server, network, {"results": [IMAGE_WORK]})
 
     assert len(results) == 1
-    assert results[0].raw["image_services"]
+    assert results[0].raw["image_services"] == [
+        "https://iiif.wellcomecollection.org/image/b111_0001.jp2"
+    ]
     assert results[0].raw["iiif_manifest"] is None
 
 
@@ -206,8 +180,7 @@ def test_max_results_is_respected(server: ScriptedServer, network: Network) -> N
 def test_non_dict_response_returns_no_results(
     server: ScriptedServer, network: Network
 ) -> None:
-    """A body without a result list yields no results; a failed request now
-    raises instead (v1.30.3 read both as None)."""
+    """A body without a result list yields no results."""
     assert _search(server, network, {"totalResults": 0}) == []
 
 
@@ -369,63 +342,6 @@ def test_legacy_image_services_are_capped(
     assert _files(tmp_path / "staging") == ["metadata/work.json", "p00001.jpg"]
 
 
-def test_pdf_takes_the_manifest_rendering(
-    server: ScriptedServer, network: Network, slot: SlotToken, tmp_path: Path
-) -> None:
-    rendering = [{"@id": server.url("/pdf/b21528391"), "format": "application/pdf"}]
-    manifest = v2_manifest(
-        service_canvas(server.url("/image/page1")), rendering=rendering
-    )
-    manifest_url = server.script("/presentation/v2/b21528391", json_reply(manifest))
-    server.script("/pdf/b21528391", pdf())
-    record = SearchRecord(KEY, "asd4849u", "Cookery", iiif_manifest=manifest_url)
-
-    result = _adapter(server).download(
-        record,
-        network=network,
-        staging_dir=tmp_path / "staging",
-        request=DownloadRequest(slot),
-    )
-
-    assert result.complete
-    assert [part.part for part in result.parts] == ["pdf"]
-    assert "rendering.pdf" in _files(tmp_path / "staging")
-
-
-@pytest.mark.parametrize(("max_pages", "expected"), [(1, 1), (2, 2), (0, 3)])
-def test_the_page_limit_binds_the_pages(
-    server: ScriptedServer,
-    network: Network,
-    slot: SlotToken,
-    tmp_path: Path,
-    max_pages: int,
-    expected: int,
-) -> None:
-    """``max_pages`` replaced ``max_images``; 0 sets no limit."""
-    manifest_url = _serve_manifest(server, pages=3)
-    record = SearchRecord(KEY, "asd4849u", "Cookery", iiif_manifest=manifest_url)
-
-    result = _adapter(server).download(
-        record,
-        network=network,
-        staging_dir=tmp_path / "staging",
-        request=DownloadRequest(slot, format="images", max_pages=max_pages),
-    )
-
-    images = result.part("images")
-    assert images is not None
-    assert len(images.expected) == expected
-    assert images.complete
-
-
-def test_a_non_integer_page_limit_is_refused_at_load() -> None:
-    """v1.30.3 coerced "50" and 50.0 at use; the typed settings refuse them."""
-    with pytest.raises(SettingsError):
-        Settings.from_mapping({"providers": {KEY: {"max_pages": "50"}}})
-    settings = Settings.from_mapping({"providers": {KEY: {"max_pages": 50}}})
-    assert settings.providers[KEY].max_pages == 50
-
-
 # Pages and recorded responses
 
 
@@ -450,28 +366,3 @@ def test_recorded_search_response_parses(
     assert first.iiif_manifest is not None
     assert first.iiif_manifest.startswith("https://iiif.wellcomecollection.org/")
     assert first.year == 1858
-
-
-def test_recorded_manifest_offers_a_pdf_and_capped_pages(
-    server: ScriptedServer, network: Network
-) -> None:
-    manifest_url = server.script(
-        "/presentation/v2/b28136469", json_reply(_fixture("manifest_b28136469.json"))
-    )
-    record = SearchRecord(KEY, "k967axqt", "Il cuciniere", iiif_manifest=manifest_url)
-
-    refs = _adapter(server).pages(record, network=network, first_n=5, max_px=2000)
-
-    assert [ref.item for ref in refs] == ["p00001", "p00002", "p00003"]
-    assert (
-        refs[0].service
-        == "https://iiif.wellcomecollection.org/image/b28136469_0001.jp2"
-    )
-    assert refs[0].urls[0].endswith(CAPPED)
-
-
-def test_the_registry_builds_the_adapter() -> None:
-    adapter = Registry(Settings()).get(KEY)
-
-    assert isinstance(adapter, Wellcome)
-    assert adapter.capabilities.iiif

@@ -5,13 +5,8 @@ reads the given values back, writes values as an equivalent argument list,
 validates a settings ``defaults`` block and resolves each option with its
 source: a flag, then a settings default, then the code default.
 
-Options with a ``fallback`` take the value of another option at the same
-precedence level (``--review-model`` falls back to ``--model``).
 Options that share an ``exclusive`` name are alternatives: only those set at
 the highest precedence level keep their value.
-
-Copied from ChronoTranscriber v1.0.0 ``common/options.py`` on 19.10.2026;
-nothing removed.
 """
 
 from __future__ import annotations
@@ -24,7 +19,6 @@ from enum import StrEnum
 from typing import Any
 
 __all__ = [
-    "Condition",
     "HelpFormatter",
     "Kind",
     "Option",
@@ -97,23 +91,6 @@ class Kind(StrEnum):
 
 
 @dataclass(frozen=True)
-class Condition:
-    """The option applies only while another option has one of ``values``."""
-
-    option: str
-    values: frozenset[str]
-
-    def holds(self, values: Mapping[str, Any]) -> bool:
-        """Whether the condition holds for the given option values."""
-        return values.get(self.option) in self.values
-
-    def describe(self) -> str:
-        """Return a short help text, such as ``only for provider openai``."""
-        names = ", ".join(sorted(self.values))
-        return f"only for {self.option.replace('_', '-')} {names}"
-
-
-@dataclass(frozen=True)
 class Option:
     """Metadata of one run option.
 
@@ -121,8 +98,7 @@ class Option:
     ``--name/--no-name``, FLAG is ``store_true``, LIST takes a comma-separated
     value and accumulates when given more than once. VALUE and LIST accept
     ``--flag value`` and ``--flag=value`` alike. ``type`` converts one string;
-    ``choices`` restricts the converted values; ``choice_provider`` lists
-    suggestions that are not enforced (for example model names). ``target`` is
+    ``choices`` restricts the converted values. ``target`` is
     the dotted field path the value fills in the caller's run specification;
     ``settable`` allows the option in a settings defaults block.
     """
@@ -134,12 +110,9 @@ class Option:
     kind: Kind = Kind.VALUE
     type: Callable[[str], Any] = str
     choices: tuple[Any, ...] | None = None
-    choice_provider: Callable[[], Sequence[str]] | None = None
     default: Any = None
     default_help: str | None = None
     metavar: str | None = None
-    condition: Condition | None = None
-    fallback: str | None = None
     exclusive: str | None = None
     target: str | None = None
     settable: bool = True
@@ -209,7 +182,7 @@ class Option:
         return "--no-" + self.flag.removeprefix("--")
 
     def help_text(self) -> str:
-        """Return the help line with the default and the condition."""
+        """Return the help line with the default."""
         parts = [self.help]
         if self.choices is not None and self.kind is Kind.LIST:
             parts.append("from " + ", ".join(str(choice) for choice in self.choices))
@@ -218,8 +191,6 @@ class Option:
             default = self._default_text()
         if default:
             parts.append(f"default: {default}")
-        if self.condition is not None:
-            parts.append(self.condition.describe())
         return "; ".join(parts)
 
     def _default_text(self) -> str:
@@ -265,17 +236,10 @@ class OptionTable:
                 raise OptionError(f"flag {option.flag!r} must start with --")
             flags.add(option.flag)
             self._options[option.name] = option
-        for option in self._options.values():
-            for ref in (option.fallback, getattr(option.condition, "option", None)):
-                if ref is not None and ref not in self._options:
-                    raise OptionError(f"{option.name}: unknown option {ref!r}")
         self._group_titles = dict(group_titles or {})
 
     def __iter__(self) -> Iterator[Option]:
         return iter(self._options.values())
-
-    def __len__(self) -> int:
-        return len(self._options)
 
     def __contains__(self, name: object) -> bool:
         return name in self._options
@@ -287,29 +251,6 @@ class OptionTable:
     def names(self) -> tuple[str, ...]:
         """Option names in table order."""
         return tuple(self._options)
-
-    def subset(self, names: Iterable[str]) -> OptionTable:
-        """Return a table of the named options in table order.
-
-        Raises:
-            OptionError: A name is unknown, or a kept option's fallback or
-                condition names an option left out.
-        """
-        wanted = set(names)
-        unknown = wanted - set(self._options)
-        if unknown:
-            raise OptionError(f"unknown options: {', '.join(sorted(unknown))}")
-        return OptionTable(
-            (option for name, option in self._options.items() if name in wanted),
-            group_titles=self._group_titles,
-        )
-
-    def by_target(self, target: str) -> Option:
-        """Return the option that fills ``target``."""
-        for option in self._options.values():
-            if option.target == target:
-                return option
-        raise KeyError(target)
 
     def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         """Add every option to ``parser``; absent options leave no attribute."""
@@ -399,9 +340,8 @@ class OptionTable:
     ) -> dict[str, Resolved]:
         """Resolve every option: flag, then settings default, then code default.
 
-        Each level is searched for the option itself first and then along its
-        fallback chain. Among alternatives, members set below the highest
-        level revert to their code default and take the winner's source.
+        Among alternatives, members set below the highest level revert to
+        their code default and take the winner's source.
         """
         levels = ((Source.FLAG, flags), (Source.SETTINGS, defaults or {}))
         resolved: dict[str, Resolved] = {}
@@ -425,20 +365,10 @@ class OptionTable:
         option: Option,
         levels: Sequence[tuple[Source, Mapping[str, Any]]],
     ) -> Resolved:
-        chain = self._chain(option)
         for source, given in levels:
-            for name in chain:
-                if name in given:
-                    return Resolved(given[name], source)
+            if option.name in given:
+                return Resolved(given[option.name], source)
         return Resolved(option.default, Source.DEFAULT)
-
-    def _chain(self, option: Option) -> list[str]:
-        chain = [option.name]
-        current = option
-        while current.fallback is not None and current.fallback not in chain:
-            chain.append(current.fallback)
-            current = self._options[current.fallback]
-        return chain
 
     def by_targets(
         self, resolved: Mapping[str, Resolved]
@@ -452,16 +382,6 @@ class OptionTable:
             values[option.target] = resolved[name].value
             sources[option.target] = resolved[name].source
         return values, sources
-
-    def inapplicable(self, values: Mapping[str, Any]) -> list[str]:
-        """Return the names of set options whose condition does not hold."""
-        return [
-            name
-            for name, option in self._options.items()
-            if option.condition is not None
-            and values.get(name) is not None
-            and not option.condition.holds(values)
-        ]
 
 
 class _Accumulate(argparse.Action):

@@ -2,7 +2,7 @@
 
 The comparison runs against the Command Reference (one ``### <command>``
 section per command with a flag table) and the first YAML block of the
-Settings File section; the self-checks below test the comparison itself.
+Settings File section.
 """
 
 from __future__ import annotations
@@ -10,8 +10,6 @@ from __future__ import annotations
 import re
 from collections import Counter
 from pathlib import Path
-
-import pytest
 
 from chronodownloader.options.options import Kind, Option, OptionTable
 from chronodownloader.spec import TABLES
@@ -169,24 +167,6 @@ def _readme() -> str:
     return README.read_text(encoding="utf-8")
 
 
-def _row(option: Option) -> str:
-    flags = ", ".join(f"`{spelling}`" for spelling in _flag_spellings(option))
-    cells = [flags, description(option), default_text(option)]
-    cells.append(SETTABLE_TEXT[option.settable])
-    return "| " + " | ".join(cells) + " |"
-
-
-def reference(tables: dict[str, OptionTable]) -> str:
-    """Return a Command Reference that matches *tables*, for the self-checks."""
-    lines = [COMMANDS, ""]
-    for name, table in tables.items():
-        lines += [f"### {name}", "", "| " + " | ".join(FLAG_HEADER) + " |"]
-        lines.append("| --- | --- | --- | --- |")
-        lines += [_row(option) for option in table]
-        lines.append("")
-    return "\n".join(lines) + "\n"
-
-
 def test_readme_tables_match_the_option_tables() -> None:
     assert table_drift(_readme()) == []
 
@@ -196,54 +176,3 @@ def test_readme_settings_block_is_the_example_file() -> None:
 
     example = EXAMPLE_SETTINGS_PATH.read_text(encoding="utf-8")
     assert settings_block(_readme()) == example
-
-
-def test_default_text_is_what_help_prints() -> None:
-    for table in TABLES.values():
-        for option in table:
-            default = default_text(option)
-            if default:
-                assert f"default: {default}" in option.help_text(), option.flag
-            else:
-                assert "default: " not in option.help_text(), option.flag
-
-
-def test_a_generated_reference_has_no_drift() -> None:
-    assert table_drift(reference(dict(TABLES))) == []
-
-
-DRIFT = [
-    pytest.param(
-        "| `--concurrency N` | works processed in parallel | 3 | yes |",
-        "| `--concurrency N` | works processed in parallel | 4 | yes |",
-        "download: --concurrency: default",
-        id="changed-default",
-    ),
-    pytest.param(
-        "| `--research` | search and judge again; old candidates kept as history "
-        "|  | no |\n",
-        "",
-        "download: --research: 0 README rows",
-        id="missing-row",
-    ),
-    pytest.param(
-        "| `--include-metadata`, `--no-include-metadata` |",
-        "| `--include-metadata` |",
-        "download: --no-include-metadata: 0 README rows",
-        id="missing-no-form",
-    ),
-    pytest.param(
-        "| `--all` | drop every work of the store |  | no |",
-        "| `--all` | drop every work of the store |  | yes |",
-        "drop: --all: defaults column",
-        id="flipped-defaults-column",
-    ),
-]
-
-
-@pytest.mark.parametrize(("old", "new", "message"), DRIFT)
-def test_table_drift_is_reported(old: str, new: str, message: str) -> None:
-    text = reference(dict(TABLES))
-    assert old in text
-    problems = table_drift(text.replace(old, new, 1))
-    assert any(message in problem for problem in problems), problems

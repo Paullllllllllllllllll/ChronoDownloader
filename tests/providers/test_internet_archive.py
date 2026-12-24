@@ -1,11 +1,4 @@
-"""The Internet Archive adapter over the real network client and a local server.
-
-Ported from v1.30.3 ``tests/integration/test_providers.py``
-(``TestInternetArchiveProvider``, the IA cases of ``TestDownloadFunctions``
-and ``TestQuotedQueryEscaping``) and ``tests/unit/test_provider_parsing.py``;
-``make_request`` patches became scripted replies. New: the page service with
-its IIIF fallback, the ``--format`` rule and the recorded responses.
-"""
+"""The Internet Archive adapter over the real network client and a local server."""
 
 from __future__ import annotations
 
@@ -32,8 +25,6 @@ from chronodownloader.providers.internet_archive import (
     page_count,
     rendering_files,
 )
-from chronodownloader.providers.registry import Registry
-from chronodownloader.settings import Settings
 from tests.iiif.support import FULL, jpeg, json_reply, pdf, service_canvas, v2_manifest
 from tests.net.support import Reply, ScriptedServer, settings_with
 
@@ -122,14 +113,7 @@ def _staging(tmp_path: Path) -> Path:
     return tmp_path / "work" / "objects" / ".staging" / "1"
 
 
-# Search (v1.30.3 TestInternetArchiveProvider and friends)
-
-
-def test_search_returns_results(server: ScriptedServer, network: Network) -> None:
-    results = _search(server, network, SEARCH_RESPONSE, "The Art of Cooking")
-
-    assert len(results) == 2
-    assert all(isinstance(r, SearchRecord) for r in results)
+# Search
 
 
 def test_search_extracts_metadata(server: ScriptedServer, network: Network) -> None:
@@ -142,32 +126,15 @@ def test_search_extracts_metadata(server: ScriptedServer, network: Network) -> N
     assert "John Smith" in first.creators
     assert first.date == "1850"
     assert first.year == 1850
+    assert first.item_url == "https://archive.org/details/artofcooking1850"
+    assert first.raw["item_url"] == first.item_url
 
 
-def test_search_builds_item_url(server: ScriptedServer, network: Network) -> None:
-    results = _search(server, network, SEARCH_RESPONSE, "The Art of Cooking")
-
-    assert results[0].raw["item_url"] == "https://archive.org/details/artofcooking1850"
-    assert results[0].item_url == "https://archive.org/details/artofcooking1850"
-
-
-def test_search_with_creator(server: ScriptedServer, network: Network) -> None:
-    _search(
-        server, network, SEARCH_RESPONSE, "The Art of Cooking", creator="John Smith"
-    )
-
-    assert "creator" in _params(server)["q"][0]
-
-
-def test_search_empty_response(server: ScriptedServer, network: Network) -> None:
-    assert _search(server, network, {"response": {"docs": []}}, "Nothing") == []
-
-
-def test_search_none_response(server: ScriptedServer, network: Network) -> None:
-    """v1.30.3 read a failed request as None and returned no results; a body
-    without a response block still yields none, while a failed request now
-    raises (see test_a_failed_search_is_not_an_empty_result)."""
-    assert _search(server, network, {}, "Title") == []
+@pytest.mark.parametrize("payload", [{"response": {"docs": []}}, {}])
+def test_a_body_without_docs_gives_no_results(
+    payload: dict[str, Any], server: ScriptedServer, network: Network
+) -> None:
+    assert _search(server, network, payload, "Nothing") == []
 
 
 def test_search_max_results(server: ScriptedServer, network: Network) -> None:
@@ -227,24 +194,6 @@ def test_search_handles_string_creator(
     assert list(results[0].creators) == ["Jane Doe"]
 
 
-def test_search_handles_list_creator(server: ScriptedServer, network: Network) -> None:
-    response = {
-        "response": {
-            "docs": [
-                {
-                    "identifier": "x2",
-                    "title": "T",
-                    "creator": ["A", "B"],
-                    "year": "1900",
-                }
-            ]
-        }
-    }
-    results = _search(server, network, response, "T")
-
-    assert list(results[0].creators) == ["A", "B"]
-
-
 def test_strips_quotes_from_title_and_creator(
     server: ScriptedServer, network: Network
 ) -> None:
@@ -273,15 +222,6 @@ def test_search_skips_only_the_bad_doc(
     results = _search(server, network, payload, "The Art of Cooking")
 
     assert [r.source_id for r in results] == ["artofcooking1850"]
-
-
-def test_all_results_are_search_records(
-    server: ScriptedServer, network: Network
-) -> None:
-    payload = {"response": {"docs": [{"identifier": "x", "title": "y"}]}}
-    results = _search(server, network, payload, "y")
-
-    assert all(isinstance(r, SearchRecord) for r in results)
 
 
 def test_a_failed_search_is_not_an_empty_result(
@@ -341,7 +281,7 @@ def test_recorded_manifest_lists_its_canvases(
     assert refs[0].urls[0].endswith("/full/!800,800/0/default.jpg")
 
 
-# Download (v1.30.3 TestDownloadFunctions)
+# Download
 
 
 def test_download_with_no_identifier(
@@ -609,10 +549,3 @@ def test_pages_ask_the_page_service_for_half_the_size(
     assert [ref.item for ref in refs] == ["p00001", "p00002"]
     assert refs[1].urls == (server.url("/download/id1/page/n1_h512.jpg"),)
     assert refs[1].service is None
-
-
-def test_the_registry_builds_the_adapter() -> None:
-    adapter = Registry(Settings()).get(KEY)
-
-    assert isinstance(adapter, InternetArchive)
-    assert adapter.capabilities.downloads

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from chronodownloader import run as core
 from chronodownloader.matching.judge import JudgeUnavailable
-from chronodownloader.output.store import read_files, read_work_status
+from chronodownloader.output.store import read_work_status
 from chronodownloader.settings import Settings
 from chronodownloader.spec import resolve_download, resolve_verify
 from tests.run.support import (
@@ -18,6 +18,7 @@ from tests.run.support import (
     run_command,
     write_csv,
 )
+from tests.support.database import read_files
 
 COOK = record("mdz", "bsb1", "Le cuisinier françois")
 KOCH = record("mdz", "bsb2", "Ein new Kochbuch")

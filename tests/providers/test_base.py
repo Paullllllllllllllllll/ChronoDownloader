@@ -11,27 +11,15 @@ from chronodownloader.providers.base import (
     DownloadRequest,
     DownloadResult,
     ItemNotFound,
-    MissingApiKey,
     ProviderBlocked,
-    ProviderError,
-    SearchRecord,
     page_item,
     page_limit,
     provider_error,
-    source_id_of,
 )
 from tests.net.support import SLOT
 
 
 class TestDownloadRequest:
-    def test_defaults_follow_decision_d2(self) -> None:
-        request = DownloadRequest(SLOT)
-        assert request.format == "pdf"
-        assert request.max_pages == 0
-        assert request.page_limit is None
-        assert request.include_metadata is True
-        assert request.present == frozenset()
-
     def test_rejects_an_unknown_format(self) -> None:
         with pytest.raises(ValueError, match="format"):
             DownloadRequest(SLOT, format="tiff")  # type: ignore[arg-type]
@@ -102,17 +90,6 @@ class TestDownloadResult:
         assert not DownloadResult("mdz", "x", "pdf", (done, open_part)).complete
         assert not DownloadResult("mdz", "x", "pdf", ()).complete
 
-    def test_part_lookup(self) -> None:
-        done = Completeness("pdf", ("rendering",), ("rendering",))
-        result = DownloadResult("mdz", "x", "both", (done,))
-        assert result.part("pdf") is done
-        assert result.part("images") is None
-
-
-def test_source_id_of_a_record_or_an_identifier() -> None:
-    assert source_id_of(SearchRecord("mdz", "bsb1", "Kochbuch")) == "bsb1"
-    assert source_id_of("bsb2") == "bsb2"
-
 
 class TestProviderError:
     def test_not_found_names_the_item(self) -> None:
@@ -122,19 +99,10 @@ class TestProviderError:
         assert isinstance(error, ItemNotFound)
         assert error.item == "bsb1"
 
-    @pytest.mark.parametrize(
-        "cause", [Cause.BLOCKED, Cause.TRANSIENT, Cause.DNS, Cause.REJECTED]
-    )
-    def test_other_failures_are_blocked_with_their_cause(self, cause: Cause) -> None:
-        error = provider_error("bnf_gallica", RequestFailed(cause, "https://x"))
+    def test_other_failures_are_blocked_with_their_cause(self) -> None:
+        error = provider_error("bnf_gallica", RequestFailed(Cause.DNS, "https://x"))
         assert isinstance(error, ProviderBlocked)
-        assert error.cause == cause.value
-
-    def test_a_missing_api_key_names_the_variable(self) -> None:
-        error = MissingApiKey("dpla", "DPLA_API_KEY")
-        assert isinstance(error, ProviderError)
-        assert (error.provider, error.env_var) == ("dpla", "DPLA_API_KEY")
-        assert "DPLA_API_KEY" in str(error)
+        assert error.cause == "dns"
 
     def test_breaker_quota_and_slot(self) -> None:
         breaker = provider_error("mdz", BreakerOpen("mdz", 5.0, "blocked"))

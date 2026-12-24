@@ -26,12 +26,6 @@ connection once, whose first read rolls the journal back, and reads again.
 A busy open is retried under the same bound. The connection then holds one
 read transaction until it closes, so its queries see one state and are not
 refused later.
-
-Copied from ChronoTranscriber v1.0.0 ``common/sqlite.py`` on 19.10.2026 and
-made synchronous: the writer thread, its queue, ``DocumentTransaction``, the
-upsert helpers and the busy callbacks are removed; busy retries are bounded
-by a total wait instead of running without limit, and a busy ``COMMIT`` is
-rolled back and replayed instead of retried while holding the write lock.
 """
 
 from __future__ import annotations
@@ -44,7 +38,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TypeVar
 
 __all__ = [
     "DEFAULT_BUSY_TIMEOUT",
@@ -56,8 +50,6 @@ __all__ = [
     "is_busy",
     "read",
     "read_only",
-    "read_rows",
-    "table_names",
     "transact",
 ]
 
@@ -403,30 +395,3 @@ def read(
     """
     with read_only(path, busy_timeout=busy_timeout) as connection:
         return queries(connection)
-
-
-def table_names(path: Path) -> list[str]:
-    """Return the names of the tables in the database at *path*, sorted."""
-    rows = read(
-        path,
-        lambda connection: connection.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' "
-            "AND name NOT LIKE 'sqlite_%' ORDER BY name"
-        ).fetchall(),
-    )
-    return [row[0] for row in rows]
-
-
-def read_rows(
-    path: Path, table: str, *, order_by: Sequence[str] | None = None
-) -> list[dict[str, Any]]:
-    """Return the rows of *table* as dicts, ordered by *order_by* or rowid."""
-    order = ", ".join(_quote(column) for column in order_by) if order_by else "rowid"
-    sql = f"SELECT * FROM {_quote(table)} ORDER BY {order}"
-
-    def rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
-        cursor = connection.execute(sql)
-        columns = [description[0] for description in cursor.description]
-        return [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
-
-    return read(path, rows)

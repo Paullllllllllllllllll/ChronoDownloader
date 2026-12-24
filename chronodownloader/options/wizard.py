@@ -7,10 +7,6 @@ tool-supplied lines, marks values taken from settings defaults and prints the
 equivalent command, quoted for PowerShell on Windows and for a POSIX shell
 elsewhere. All screen input and output goes through a
 :class:`Prompter`; this module imports no prompt library.
-
-Copied from ChronoTranscriber v1.0.0 ``common/wizard.py`` on 19.10.2026,
-trimmed: removed ``access_line`` (the review line naming how model calls
-authenticate).
 """
 
 from __future__ import annotations

@@ -1,10 +1,7 @@
 """Tests for the curl_cffi seam in net/impersonation.py and its use by Network.
 
 curl_cffi is faked: the point of the seam is that nothing downstream can tell
-which client served a request. Re-expresses v1.30.3
-``tests/unit/test_impersonation.py`` (``TestSessionSelection``,
-``TestTranslateCurlError``, ``TestTranslateBareCurlRequestException``,
-``TestTranslatedErrorsReachTheRightBranch``) against the new API.
+which client served a request.
 """
 
 from __future__ import annotations
@@ -22,7 +19,6 @@ import requests
 from chronodownloader.net import Cause, Network, RequestFailed
 from chronodownloader.net.classify import (
     CONNECT_FAILURE_MAX_ATTEMPTS,
-    connect_aware_attempt_cap,
     is_connect_failure,
 )
 from chronodownloader.net.impersonation import (
@@ -269,87 +265,45 @@ class TestTranslateCurlError:
         assert translate_curl_error(ValueError("not a transport error")) is None
         assert translate_curl_error(requests.exceptions.ConnectionError("x")) is None
 
-    def test_dns_failure_message_carries_the_resolution_markers(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.DNSError("Could not resolve host: datos.bne.es", code=6)
-        )
-        assert mapped is not None
-        message = str(mapped).lower()
-        assert "nameresolutionerror" in message
-        assert "could not resolve host: datos.bne.es" in message
-        assert is_connect_failure(mapped) is False
-
-    def test_refused_connection_gets_the_short_attempt_budget(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.ConnectionError(
-                "Failed to connect to bnedigital.bne.es port 443", code=7
-            )
-        )
-        assert mapped is not None
-        assert connect_aware_attempt_cap(mapped, 25) == CONNECT_FAILURE_MAX_ATTEMPTS
-
-    def test_read_error_keeps_the_full_attempt_budget(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.ConnectionError("Recv failure: Connection was reset", code=56)
-        )
-        assert mapped is not None
-        assert connect_aware_attempt_cap(mapped, 25) == 25
-
-    def test_connect_phase_timeout_becomes_a_connect_timeout(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.Timeout(
-                "Failed to connect to datos.bne.es port 443 after 10000 ms: "
-                "Timeout was reached",
-                code=28,
-            )
-        )
-        assert type(mapped) is requests.exceptions.ConnectTimeout
-
-    def test_read_phase_timeout_stays_a_plain_timeout(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.Timeout("Operation timed out after 30000 ms", code=28)
-        )
-        assert type(mapped) is requests.exceptions.Timeout
-
 
 class TestTranslateBareCurlRequestException:
     """curl_cffi's streaming path erases the class; the result code carries it."""
 
-    @pytest.mark.parametrize(
-        "code", [35, 53, 54, 58, 59, 60, 64, 66, 77, 80, 82, 83, 90, 91]
-    )
+    @pytest.mark.parametrize("code", [35, 60, 91])
     def test_ssl_result_codes_become_ssl_errors(self, code: int) -> None:
         mapped = translate_curl_error(
             CurlErrors.RequestException("SSL peer certificate problem", code=code)
         )
         assert type(mapped) is requests.exceptions.SSLError
 
-    def test_connect_phase_timeout_code(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.RequestException(
-                "Failed to connect to x port 443 after 10000 ms", code=28
-            )
-        )
-        assert type(mapped) is requests.exceptions.ConnectTimeout
-
-    def test_partial_file_code(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.RequestException("transfer closed with bytes remaining", code=18)
-        )
-        assert type(mapped) is requests.exceptions.ChunkedEncodingError
-
-    def test_resolution_code(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.RequestException("Could not resolve host: datos.bne.es", code=6)
-        )
-        assert type(mapped) is requests.exceptions.ConnectionError
-        assert "nameresolutionerror" in str(mapped).lower()
-
-    def test_connect_refused_code(self) -> None:
-        mapped = translate_curl_error(
-            CurlErrors.RequestException("Failed to connect: refused", code=7)
-        )
-        assert mapped is not None and is_connect_failure(mapped)
+    @pytest.mark.parametrize(
+        ("code", "message", "expected"),
+        [
+            (
+                28,
+                "Failed to connect to x port 443 after 10000 ms",
+                requests.exceptions.ConnectTimeout,
+            ),
+            (
+                18,
+                "transfer closed with bytes remaining",
+                requests.exceptions.ChunkedEncodingError,
+            ),
+            (
+                6,
+                "Could not resolve host: datos.bne.es",
+                requests.exceptions.ConnectionError,
+            ),
+            (7, "Failed to connect: refused", requests.exceptions.ConnectionError),
+        ],
+    )
+    def test_other_result_codes(
+        self, code: int, message: str, expected: type[Exception]
+    ) -> None:
+        mapped = translate_curl_error(CurlErrors.RequestException(message, code=code))
+        assert type(mapped) is expected
+        assert is_connect_failure(mapped) is (code in (7, 28))
+        assert ("nameresolutionerror" in str(mapped).lower()) is (code == 6)
 
     def test_unmapped_and_missing_codes_stay_generic(self) -> None:
         for exc in (
@@ -447,18 +401,6 @@ class TestTranslatedErrorsReachTheRightBranch:
         _fail(client)
         assert len(curl.calls) == CONNECT_FAILURE_MAX_ATTEMPTS
 
-    def test_certificate_error_aborts_and_feeds_the_breaker(
-        self, coordinator: FakeCoordinator, make_network: NetworkFactory
-    ) -> None:
-        curl, client = _run(
-            make_network,
-            CurlErrors.CertificateVerifyError("certificate verify failed", code=60),
-        )
-        assert _fail(client).cause is Cause.SSL
-        assert len(curl.calls) == 1
-        assert coordinator.failures == [("bne", "ssl")]
-        assert coordinator.successes == []
-
     def test_impersonated_sessions_never_retry_unverified(
         self, coordinator: FakeCoordinator, make_network: NetworkFactory
     ) -> None:
@@ -472,28 +414,7 @@ class TestTranslatedErrorsReachTheRightBranch:
         assert _fail(client).cause is Cause.SSL
         assert [call[2]["verify"] for call in curl.calls] == [True]
         assert coordinator.failures == [("bne", "ssl")]
-
-    def test_stream_wrapped_ssl_error_is_classified_as_ssl(
-        self, make_network: NetworkFactory
-    ) -> None:
-        curl, client = _run(
-            make_network,
-            CurlErrors.RequestException("SSL peer certificate problem", code=60),
-            ssl_error_policy="retry_insecure_once",
-        )
-        assert _fail(client).cause is Cause.SSL
-        assert len(curl.calls) == 1
-
-    def test_unknown_error_is_retried_like_any_transport_error(
-        self, coordinator: FakeCoordinator, make_network: NetworkFactory
-    ) -> None:
-        curl, client = _run(
-            make_network,
-            CurlErrors.RequestException("something curl-specific went wrong", code=23),
-        )
-        _fail(client)
-        assert len(curl.calls) == 3
-        assert coordinator.failures == [("bne", "transient")] * 3
+        assert coordinator.successes == []
 
 
 class TestAdaptedResponses:

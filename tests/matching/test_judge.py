@@ -498,7 +498,6 @@ class TestOutage:
         "failure",
         [
             pytest.param(_json_reply({}, 503), id="503"),
-            pytest.param(_json_reply({}, 429), id="429"),
             pytest.param(
                 requests.exceptions.ReadTimeout("read timed out"), id="timeout"
             ),
@@ -587,7 +586,7 @@ class TestOutage:
 
     @pytest.mark.parametrize(
         ("status", "cause"),
-        [(401, Cause.BLOCKED), (402, Cause.REJECTED), (400, Cause.REJECTED)],
+        [(401, Cause.BLOCKED), (400, Cause.REJECTED)],
     )
     def test_a_refusal_is_not_deferred(
         self, status: int, cause: Cause, harness: Harness

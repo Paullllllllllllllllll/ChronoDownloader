@@ -1,11 +1,5 @@
 """Whole-document renderings (PDF, EPUB) a IIIF manifest offers.
 
-Ported from ChronoDownloader v1.30.3 ``api/iiif/_renderings.py`` on
-19.10.2026. Changed: the MIME whitelist is the fixed default (``--format``
-replaced the settings), malformed entries are skipped by type checks instead
-of a broad exception guard, and downloading and provenance moved to the
-provider layer, which stages the file and records its source.
-
 Candidates are the manifest-level ``rendering`` entries, then those of each
 v2 sequence (Wellcome and the DFG viewer hang the volume PDF there). A
 declared MIME format must match the whitelist; an entry without one (or with

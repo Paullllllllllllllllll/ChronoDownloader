@@ -15,14 +15,6 @@ other ``OSError`` is skipped and the next one writes.
 Updates come at most every :data:`INTERVAL` seconds unless forced. No
 failure of the heartbeat fails the run; the first is logged as a warning,
 later ones at debug level.
-
-:class:`ItemProgress` turns the events of a run over items into updates:
-the current item's units, its position (``pages processed, item 3/12``)
-and, while the last item runs, an ETA from :class:`RateEta`.
-
-Copied from ChronoTranscriber v1.0.0 ``common/heartbeat.py`` on 19.10.2026;
-nothing removed. The threading note above replaces the original's
-event-loop assumption for this tool's synchronous core.
 """
 
 from __future__ import annotations
@@ -34,9 +26,8 @@ import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
-__all__ = ["ENV_VAR", "INTERVAL", "Heartbeat", "ItemProgress", "RateEta"]
+__all__ = ["ENV_VAR", "INTERVAL", "Heartbeat", "RateEta"]
 
 ENV_VAR = "CHRONO_HEARTBEAT_FILE"
 INTERVAL = 15.0
@@ -159,69 +150,3 @@ class RateEta:
         if progressed <= 0:
             return None
         return max(total - done, 0) * (self._clock() - began) / progressed
-
-
-class ItemProgress:
-    """Heartbeat updates for a run over items.
-
-    The units are the current item's, as its unit events report them; the
-    label carries the item position. Only while the last item runs is the
-    remaining work known, so only then is an ETA written. Item and run ends
-    are forced writes. Every method swallows its own failures.
-    """
-
-    def __init__(
-        self,
-        heartbeat: Heartbeat,
-        noun: str,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        self.heartbeat = heartbeat
-        self.noun = noun
-        self._eta = RateEta(clock)
-        self._index = 0
-        self._items = 0
-        self._done = 0
-        self._total = 0
-
-    def item_started(self, index: int, total: int) -> None:
-        """Begin item *index* of *total* with no units yet."""
-        self._guard(self._item_started, index, total)
-
-    def units(self, done: int, total: int, noun: str | None = None) -> None:
-        """Record *done* of *total* units of the current item."""
-        self._guard(self._units, done, total, noun)
-
-    def item_finished(self) -> None:
-        """Write the finished item's units."""
-        self._guard(self._write, force=True, finished=True)
-
-    def run_finished(self) -> None:
-        """Write the last state once more at the end of a run that had items."""
-        if self._items:
-            self._guard(self._write, force=True, finished=True)
-
-    def _item_started(self, index: int, total: int) -> None:
-        self._index, self._items = index, total
-        self._done = self._total = 0
-        self._eta.start()
-        self._write()
-
-    def _units(self, done: int, total: int, noun: str | None) -> None:
-        if noun:
-            self.noun = noun
-        self._done, self._total = done, total
-        self._write()
-
-    def _write(self, *, force: bool = False, finished: bool = False) -> None:
-        eta: float | None = None
-        if self._items and self._index == self._items:
-            eta = 0.0 if finished else self._eta.seconds(self._done, self._total)
-        label = f"{self.noun} processed, item {self._index}/{self._items}"
-        self.heartbeat.update(self._done, self._total, label, eta, force=force)
-
-    def _guard(self, method: Callable[..., None], *args: Any, **kwargs: Any) -> None:
-        try:
-            method(*args, **kwargs)
-        except Exception as exc:  # noqa: BLE001 - a heartbeat never fails the run
-            self.heartbeat.failed(exc)

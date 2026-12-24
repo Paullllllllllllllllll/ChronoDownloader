@@ -1,18 +1,13 @@
 """Payload checks of a streamed download: declared length, type and bytes.
 
-Copied from ChronoDownloader v1.30.3 ``api/core/download.py`` (lines 92-162,
-228-283, 333-366, 492-515) on 19.10.2026. Changed: the magic-byte check reads
-only the bytes buffered while streaming (the whole file when it is shorter),
-and the Content-Disposition parser catches no exceptions it cannot raise.
+The magic-byte check reads only the bytes buffered while streaming (the whole
+file when it is shorter).
 """
 
 from __future__ import annotations
 
-from urllib.parse import unquote
-
 __all__ = [
     "HEAD_BYTES",
-    "content_disposition_filename",
     "extension_for_content_type",
     "magic_mismatch",
     "parse_content_length",
@@ -134,21 +129,3 @@ def magic_mismatch(extension: str, head: bytes) -> str:
     if is_html:
         return f"file claims to be {kind} but contains HTML"
     return f"file claims to be {kind} but has invalid magic bytes"
-
-
-def content_disposition_filename(value: str | None) -> str | None:
-    """Return the file name a Content-Disposition header proposes, or None."""
-    if not value:
-        return None
-    params: dict[str, str] = {}
-    for part in value.split(";")[1:]:
-        if "=" in part:
-            key, _, text = part.partition("=")
-            params[key.strip().lower()] = text.strip().strip('"')
-    name = params.get("filename*") or params.get("filename")
-    if not name:
-        return None
-    if "''" in name:
-        _charset, _, encoded = name.partition("''")
-        return unquote(encoded)
-    return name
