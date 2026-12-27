@@ -1,4 +1,4 @@
-# ChronoDownloader v1.11.0
+# ChronoDownloader v1.12.0
 
 <img src="assets/logo.svg" alt="ChronoDownloader logo" width="64" align="right">
 

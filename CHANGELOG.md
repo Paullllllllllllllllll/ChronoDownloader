@@ -1,5 +1,8 @@
 # Changelog
 
+- **v1.12.0** (27 December 2026) -- Refresh dependencies within their current majors,
+  among them curl-cffi 0.17.1, urllib3 2.8.1 and PyYAML 6.0.5, and mypy 2.5 for
+  development. The commands, settings and outputs do not change.
 - **v1.11.0** (24 December 2026) -- Faster runs at the same request rates. The libraries
   of a work are searched at the same time instead of one after another, and its
   candidates are judged at the same time, within `judge.network.slots`, whose default
