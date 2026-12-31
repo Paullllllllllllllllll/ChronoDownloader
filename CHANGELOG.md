@@ -1,5 +1,8 @@
 # Changelog
 
+- **v1.13.0** (31 December 2026) -- Update curl-cffi to 0.18 and require Soup Sieve
+  4.1 or later when resolving with uv. This keeps releases affected by slow selector
+  matching out of new environments.
 - **v1.12.0** (27 December 2026) -- Refresh dependencies within their current majors,
   among them curl-cffi 0.17.1, urllib3 2.8.1 and PyYAML 6.0.5, and mypy 2.5 for
   development. The commands, settings and outputs do not change.
