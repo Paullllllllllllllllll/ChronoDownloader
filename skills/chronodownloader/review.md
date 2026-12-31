@@ -1,55 +1,57 @@
 # ChronoDownloader review queue
 
-Brief for the agent that settles the open works of one output root: every
-`needs_review` work, and the `no_match` works the user wants rechecked. Fill in
-`<root>` and `<clone>` before handing it over. Every command runs as in
-[SKILL.md](SKILL.md): `uv --directory <clone> run chronodownloader <command>`, with
-absolute paths.
+Use this procedure for the `needs_review` queue of one output root and for
+the `no_match` works the user wants rechecked. Give a reviewer the absolute
+paths to `<root>` and `<clone>`, the selected IDs and the user's edition and
+language requirements. Run commands as in [SKILL.md](SKILL.md).
+
+Before choosing a copy, read "Matching" in `<clone>/README.md` and check the
+edition policy used for the search. Apply the user's requirements even if the
+search allowed a wider set. If a candidate falls outside the agreed scope,
+leave it in review unless the user approves the substitution. `fetch` bypasses
+matching.
 
 ## Steps
 
-1. **List the queue.** Run `status --output <root> --only needs_review --json`. The
-   stderr table gives each work's reason: `review_band`, `other_edition`,
-   `translation`, `relation_conflict`, `edition_unknown`, `metadata_only`, a rejected
-   link, or a copy replacement. Done when you hold every entry id with its reason.
-2. **Inspect each work.** If the run used `--decisions shadow`, read the work's
-   `gate_checks` row first: the gate's `same_work`, `title_page_of_sought` and
-   `relation` on its best review-band candidate, evidence rather than a verdict.
-   Run `inspect --entry-ids <id> --output <root> --first 6 --json` (`--providers`
-   narrows it); each candidate costs one page-model call. The table reports
-   `title_page`, `imprint_year` and `page_type` per candidate, and the pages lie
-   under `<root>\_inspect\<id>\<provider>_<item>\`. The page model can miss a correct
-   edition, so read the title page yourself; the catalog records are in the
-   `work_candidates` view. Done when you have read the title page or first pages of
-   every candidate.
-3. **Decide.** For the same work, prefer the same edition, then the edition nearest
-   the sought year in the same language, then the more complete copy. Download it
-   with `fetch --entry-id <id> --provider <key> --id <item> --output <root> --reason
-   "<evidence: page, title, imprint, edition>" --json`. A `metadata_only` reason
-   names where the item is held. When that is an Internet Archive page or a IIIF
-   manifest, fetch it with `fetch --url <url> --entry-id <id> --output <root>
-   --reason ... --json`; HathiTrust is metadata-only, so a work held only there stays
-   in review. A copy replacement holds another copy's files, so its fetch needs
-   `--force`, which deletes them: ask the user first, else leave the work in review.
-   When no candidate is the work, leave it in review and say why.
-4. **Check.** Done when every fetch exited 0, its work is `complete`, and a final
-   `status --output <root> --only needs_review` lists only the works left open on
-   purpose.
+1. **List the queue.** Run `status --output <root> --only needs_review --json`.
+   Record each selected entry ID and the reason in the stderr table.
+2. **Inspect each work.** For a shadow run, check `gate_checks` for the
+   candidate's `same_work`, `title_page_of_sought` and `relation`. Compare
+   that evidence with the catalog records in `work_candidates`. Run
+   `inspect --entry-ids <id> --output <root> --first 6 --json` to sample the
+   current candidates. Use `--providers` to narrow the selection. Each sampled
+   candidate costs one page-model call. Read the title page or first pages
+   under `<root>/_inspect/<id>/<provider>_<item>/` yourself. Account for each
+   candidate you could inspect and flag any without usable evidence.
+3. **Decide.** Among eligible copies prefer the same edition, then the nearest
+   year in the requested language, then the more complete copy. If only a
+   translation or adaptation qualifies, verify that the user accepts it.
+   Leave doubtful matches open and record why. Before fetching, note the
+   evidence from the sampled pages because `fetch` removes the samples. Use
+   `fetch --entry-id <id> --provider <key> --id <item> --output <root> --reason
+   "<page, title, imprint, edition>" --json`. A `metadata_only` reason names
+   where the item is held. For a supported item URL or IIIF manifest, replace
+   `--provider <key> --id <item>` with `--url <url>`. A work held only by
+   HathiTrust stays in review. Replacing an existing copy requires the user's
+   consent to delete its files with `--force`.
+4. **Check.** Check the exit code of each fetch and confirm that the work is
+   `complete`. Reconcile `status --output <root> --only needs_review` with the
+   initial selection. Give a reason for each selected work left open.
 
 ## Rechecking a no_match work
 
-A reject is not proof of absence: the judges and the page model can miss a title
-that lacks the author or carries an addition. Search again with `search --title
-"<title>" --creator <name> --year <year>`, which prints candidates and writes
-nothing; try the title without its additions and the catalog's spelling. SBB
-searches its catalog word by word, so "Brandenbursche" finds nothing where the
-catalog has "Brandenburgische"; README, Providers has the other libraries' rules.
-Download a found item with `fetch`, as in step 3.
+Check for provider fixes in `<clone>/CHANGELOG.md` before retrying an older
+search with `--research`. For an alternate title or spelling, `search --title
+"<title>" --creator <name> --year <year>` prints candidates without changing
+the store. Try the title without its additions or use the catalog's spelling.
+SBB searches word by word, so "Brandenbursche" can miss "Brandenburgische".
+Read "Providers" in the repository README for other search rules. Inspect
+new candidates with `inspect --provider <key> --id <item>` and apply the same
+eligibility and evidence checks before fetching.
 
 ## Stop and report
 
-Stop without retrying when `providers` shows an open breaker for the next fetch's
-provider, a work stops with `last_stopped` `breaker_open` or `quota_spent`, or a
-command exits 2. Use `--force` and `drop` only with the user's consent; `fetch
---force` deletes the work's other copy. Report per work: the decision, the item, the
-reason recorded and the exit code.
+Stop without retrying when `providers` shows an open breaker for the next
+fetch's provider, `last_stopped` is `breaker_open` or `quota_spent`, or a command
+exits 2. Report the decision for each selected work, the item, the reason,
+the exit code and anything that still needs the user's judgment.

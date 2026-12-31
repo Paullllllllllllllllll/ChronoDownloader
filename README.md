@@ -923,31 +923,59 @@ breaker-checked.
 
 ## Agent Workflow
 
-An agent drives the tool through the commands with `--json` and reads the one
-summary line from stdout. Works left `needs_review` form a queue:
+Copy or link [the skill folder](skills/chronodownloader/) into your agent's
+skills directory, for example `~/.claude/skills/chronodownloader/`. Give the
+agent the path to the clone set up under [Installation](#installation).
+[SKILL.md](skills/chronodownloader/SKILL.md) covers search, download and
+verification. [review.md](skills/chronodownloader/review.md) gives a reviewer
+the procedure for unresolved works.
+
+### Reviewing an edition
+
+Use `status` to find the work and its reason for review. Check the requested
+[edition policy](#matching) and inspect the pages before choosing an item.
+`fetch` accepts the reviewer's choice directly and removes the sampled pages.
+Record the evidence in `--reason`, including the page and imprint. If the user
+requires the exact edition, leave a different edition in review.
 
 ```bash
 chronodownloader status --output out --only needs_review --json
 chronodownloader inspect --entry-ids E0001 --output out --json
 chronodownloader fetch --entry-id E0001 --provider mdz --id bsb10311854 \
-  --output out --reason "title page p3: same work, 1752 edition" --json
+  --output out --format images --reason "title page p3: same work, 1752 edition" --json
 chronodownloader verify --output out --entry-ids E0001 --pages --json
 ```
 
-`status` lists the queue with each work's reason, `inspect` samples the
-candidates' first pages and reports the page model's answers, and `fetch
---reason` downloads the chosen item and records why. A `deferred` work is taken
-again after its `retry_after`; a `blocked` one by a later run. An agent stops on
-an open breaker or a spent quota (`providers` shows both) and resumes later.
+### Checking coverage
 
-`skills/chronodownloader/` packages this workflow as a skill for coding agents such
-as Claude Code. `SKILL.md` gives the steps of a job (provider check, dry run,
-search, run, verify), the conventions for settings, output roots and the store, and
-a troubleshooting table; `review.md` is the brief for an agent that settles a
-review queue. To install it, copy or link the folder into the agent's skills folder,
-for Claude Code `~/.claude/skills/chronodownloader/`. The skill runs the tool from a
-clone set up as in Installation and defers to this README and `--help` for flags
-and behavior.
+Read the [JSON summary](#exit-codes-and-json-summary) alongside the
+[store views](#store). A complete download can lack all three checks below.
+A size limit can stop a run before it performs any of them.
+
+- For `--decisions shadow`, match `gate_checks` rows to the downloaded and
+  review candidates eligible under [download](#download). Check the counts
+  of new and reused answers and report failed, unavailable, stale, blocked
+  and missing checks. Inspect the title page of a copy marked `other_edition`
+  or `different_work`. A rerun skips complete works and leaves their missing
+  gate checks open.
+- For page labels, compare current and newly labeled pages with the requested
+  images. Explain stale and failed labels and works skipped for lack of images.
+  Use [classify](#classify) on the same root to fill gaps.
+- For title readings, compare `title_page_picks` with `title_page_readings`.
+  Distinguish incomplete leading pages, no title page picked, disabled reading
+  and a missing answer for a current pick. A stored reading can be reused
+  without another request. Verify questionable model readings against the scan.
+
+### Resuming a download
+
+Retry a partial download with the original command to collect missing files.
+For a deferred work wait until `retry_after`. For a blocked work check the
+lease under [Coordination Across Runs](#coordination-across-runs). When
+`last_stopped` is `breaker_open` or `quota_spent`, use [providers](#providers)
+to find the next opportunity to retry. For disabled libraries, search
+timeouts or a metadata-only result, check [Providers](#providers-1) before
+changing the query. For an unstored folder or a store version error, check
+[Store](#store) before taking over files or changing the checkout.
 
 ## Logging
 
