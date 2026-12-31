@@ -45,7 +45,7 @@ search with `--research`. For an alternate title or spelling, `search --title
 "<title>" --creator <name> --year <year>` prints candidates without changing
 the store. Try the title without its additions or use the catalog's spelling.
 SBB searches word by word, so "Brandenbursche" can miss "Brandenburgische".
-Read "Providers" in the repository README for other search rules. Inspect
+Read "Library coverage" in the repository README for other search rules. Inspect
 new candidates with `inspect --provider <key> --id <item>` and apply the same
 eligibility and evidence checks before fetching.
 

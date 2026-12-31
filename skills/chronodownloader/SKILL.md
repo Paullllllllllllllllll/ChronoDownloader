@@ -30,7 +30,7 @@ Replacing a copy with `fetch --force` deletes the previous copy's files.
 1. Establish which editions and languages the user accepts. Read "Matching"
    for `--edition-policy` and the limits of fuzzy matching. Run `providers --json`.
    Check each required provider for missing keys, open breakers and spent
-   quotas. For exclusions or empty searches consult "Providers".
+   quotas. For exclusions or empty searches consult "Library coverage".
 2. Read "Works CSV" for input columns and "Output Folders" for naming and
    path limits. Keep the configured providers and concurrency unless the user
    requests a change. For page checks or classification, request `--format images`

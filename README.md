@@ -2,36 +2,23 @@
 
 <img src="assets/logo.svg" alt="ChronoDownloader logo" width="64" align="right">
 
-ChronoDownloader finds and downloads digitized historical sources from 19 digital
-libraries. Given a CSV of works, it searches the libraries, has a decision model
-judge whether each catalog record describes the sought work, and downloads the
-preferred copy as a PDF or as page images. Every output folder holds a SQLite
-store that records each work's candidates, judgments, download attempts and files,
-so an interrupted run resumes and several agents can work the same folder and the
-same libraries at once. The commands serve scripts and agents; `chronodownloader
-ui` walks you through a run in the terminal. The downloads feed
-[ChronoTranscriber][transcriber] and [ChronoMiner][miner]. Please report bugs on
-the [GitHub issue tracker][issues].
+ChronoDownloader finds and downloads digitized books, prints and manuscripts
+from 19 digital libraries. It compares catalog records with your works CSV,
+downloads accepted copies and leaves uncertain matches for review. Use the
+files with
+[ChronoTranscriber](https://github.com/Paullllllllllllllllll/ChronoTranscriber)
+or [ChronoMiner](https://github.com/Paullllllllllllllllll/ChronoMiner).
 
-[transcriber]: https://github.com/Paullllllllllllllllll/ChronoTranscriber
-[miner]: https://github.com/Paullllllllllllllllll/ChronoMiner
-[issues]: https://github.com/Paullllllllllllllllll/ChronoDownloader/issues
-
-## Overview
-
-A work is one row of the works CSV, named by its `entry_id`. A `download` run
-takes each work in turn: it searches the providers in preference order, scores
-every candidate record against the work's title, creator and year, asks the
-decision model whether the record describes the same work and in which relation
-(same edition, other edition, translation), and decides the work. An accepted
-work is downloaded from the preferred acceptable candidate into its own folder of
-the output root; a work without an acceptable candidate ends `no_match`, and a
-doubtful one `needs_review`, where an agent or a person settles it with `inspect`
-and `fetch`. The store `chronodownloader.sqlite` in the output root is the only
-status record, and `index.csv` beside it is rendered from the store after each
-run. For `works.csv` and `--output out`, a run writes
-`out/chronodownloader.sqlite`, `out/index.csv` and one folder per work, such as
-`out/e_0001_le_cuisinier_francois/objects/`.
+- [Install](#installation) and [try a download](#quick-start) or use the
+  [guided UI](#guided-ui).
+- [Prepare a CSV](#works-csv), [choose libraries](#library-coverage) and
+  [set the edition policy](#matching).
+- [Review a match](#reviewing-an-edition), [check coverage](#checking-coverage) or
+  [resume](#resuming-a-download).
+- [Find outputs](#output-folders), [query the store](#store) or
+  [interpret a result](#exit-codes-and-json-summary).
+- [Commands](#command-reference) | [Settings](#settings-file) |
+  [Agent workflow](#agent-workflow) | [Development](#development)
 
 ## Installation
 
@@ -42,7 +29,7 @@ the repository.
 ```bash
 git clone https://github.com/Paullllllllllllllllll/ChronoDownloader.git
 cd ChronoDownloader
-uv sync                       # or uv sync --all-extras, with the dev group
+uv sync                       # includes the dev group
 mkdir config
 cp chronodownloader/resources/settings.example.yaml config/settings.yaml
 export OPENROUTER_API_KEY="sk-or-..."   # PowerShell: $env:OPENROUTER_API_KEY = "..."
@@ -53,7 +40,8 @@ fingerprint (`network.impersonate`); only BNE's profile sets it.
 The decision model runs on OpenRouter and reads its key from
 `OPENROUTER_API_KEY`; without that key, `--matching fuzzy` matches on text
 alone. Europeana, DPLA, DDB and Google Books need their own keys (see
-Providers); a provider whose key is unset is skipped with a warning. The settings
+[Library coverage](#library-coverage)). A missing key skips that library
+with a warning. The settings
 name each key's environment variable (`api_keys:`), never the key.
 
 [bnf-quotas]: https://api.bnf.fr/fr/conditions-dutilisation-et-quotas-des-api-gallica
@@ -61,30 +49,37 @@ name each key's environment variable (`api_keys:`), never the key.
 
 ## Quick Start
 
-```bash
-uv run chronodownloader download --input works.csv --output out
-uv run chronodownloader download --input works.csv --output out --dry-run --json
-uv run chronodownloader search --title "Le cuisinier francois" --year 1651
-uv run chronodownloader status --output out --only needs_review
-uv run chronodownloader inspect --entry-ids E0001 --output out
-uv run chronodownloader fetch --entry-id E0001 --provider mdz --id bsb11111111 \
-  --output out --reason "same edition, title page checked"
-uv run chronodownloader classify --output out
-uv run chronodownloader providers
-uv run chronodownloader ui
-```
+Save the following as `works.csv`. Only `entry_id` and `title` are required.
 
-Bare `chronodownloader` prints the commands, `<command> --help` the options of
-one. Relative paths resolve against the current directory; with
-`uv --directory <clone> run ...` that is the clone, so pass absolute paths.
-
-A works CSV needs the columns `entry_id` and `title`:
-
-```text
+```csv
 entry_id,title,creator,year,language
 E0001,Le cuisinier françois,La Varenne,1651,fre
 E0002,Die süddeutsche Küche,Katharina Prato,1858,ger
 ```
+
+Check the available libraries and preview the selection. The dry run makes
+no model calls.
+
+```bash
+uv run chronodownloader providers
+uv run chronodownloader download --input works.csv --output out --format images --dry-run --json
+```
+
+Run the download, inspect unresolved matches and classify downloaded pages.
+The default format prefers PDFs. Request `images` or `both` for classification.
+
+```bash
+uv run chronodownloader download --input works.csv --output out --format images
+uv run chronodownloader status --output out --only needs_review
+uv run chronodownloader classify --output out
+```
+
+`out/chronodownloader.sqlite` records each work's state. `out/index.csv`
+summarizes the run. Check `no_match` and `needs_review` separately.
+[Inspect candidates](#reviewing-an-edition) before choosing a copy manually.
+
+For options, use `uv run chronodownloader <command> --help`. With
+`uv --directory <clone> run ...`, paths resolve from the clone.
 
 ## Command Reference
 
@@ -191,8 +186,7 @@ model, dialect, endpoint, question version, profile, sought work, item and page
 hashes all match, as a new row that names the check it copies. Shadow mode
 records the answers and changes no status, decision, download order or exit
 code; an unreadable page, a failed request, an outage or a store error counts
-the check `failed`. Acting on the
-answers (`--decisions apply`) waits until a holdout validates a threshold.
+the check `failed`.
 `--classify` labels and reads the title pages of the works this run downloaded,
 as `classify` does.
 
@@ -493,20 +487,17 @@ log file included.
 
 ## Guided UI
 
-`chronodownloader ui` asks first for the command: `download`, `fetch`, `search`
-or `verify`. It then asks the command's steps, built from the same option tables
-as the flags: for `download` the works CSV and the work selection, the matching
-mode and edition policy, the providers, the format and page limit, the size
-limits (the settings' limits or the run's own), the output root and the run
-options; `search` first asks for a works CSV or an ad hoc query and whether to
-print or store the results; `fetch` asks for a provider item or a IIIF manifest
-URL. Every list offers Back. Settings defaults are preselected and marked `(s)`
-on the review screen, which previews the plan without network requests and
-prints the equivalent command. It offers Run, Edit a step, Copy command and quit,
-and Quit. The run shows a progress display. The UI needs an interactive terminal
-on stdin and stdout, else it exits 2; otherwise its exit codes are those of the
-chosen command. `inspect`, `classify`, `status`, `drop` and `providers` are run
-with flags.
+Run `uv run chronodownloader ui` to download, fetch, search or verify.
+Use the [command line](#command-reference) for `inspect`, `classify`, `status`,
+`drop` and `providers`.
+
+The wizard uses the defaults in the [settings file](#settings-file). Choose Back
+to revise a selection. Review the plan and the equivalent command before
+running it. You can edit a step or copy the command and quit.
+Check the selected libraries and format before a download.
+
+The UI needs an interactive terminal. It exits with code 2 without one.
+A run returns the exit code of the selected command.
 
 ## Settings File
 
@@ -568,7 +559,7 @@ The environment variables the tool reads are the key variables of `api_keys`
 `CHRONO_HEARTBEAT_FILE` (see Job Launcher). The HTTP sessions ignore the
 environment otherwise: proxy variables and `.netrc` credentials are not used.
 
-## Providers
+## Library coverage
 
 | Key | Library | Search | Download | Key variable |
 | --- | --- | --- | --- | --- |
@@ -718,14 +709,10 @@ Under `fuzzy`, where the relation is unknown, the year distance comes first, the
 the text score, then IIIF availability and provider order. When the preferred
 candidate yields no file, the next acceptable one is downloaded.
 
-On an evaluation set of 294 pairs of a sought work and a catalog record, labeled
-by a language model and corrected where a review found a label wrong, the default
-judge model `typesafe/jev-1.16` reached .975 accuracy and made
-227 automatic decisions at .9/.05 without an error; `openai/gpt-6-luna-decisions`
-reached .971 but made 4 automatic errors and serves only as the page model. At
-.9/.1, jev-1.16 rejected one other edition of the sought work. The
-default model places most other editions in the review band, so they go to
-review.
+The [matching fixture](tests/fixtures/matching/jev_eval/README.md) contains
+294 work and catalog record pairs. Of these, 280 had a definite label.
+On that subset `typesafe/jev-1.16` reached .975 accuracy. At the default
+thresholds of .9 and .05 it made 227 automatic decisions without an error.
 
 ## Output Folders
 
@@ -938,12 +925,15 @@ Use `status` to find the work and its reason for review. Check the requested
 Record the evidence in `--reason`, including the page and imprint. If the user
 requires the exact edition, leave a different edition in review.
 
+For example, after checking the imprint of a separate work (`E0017`),
+substitute its entry ID, provider, item ID and evidence below.
+
 ```bash
-chronodownloader status --output out --only needs_review --json
-chronodownloader inspect --entry-ids E0001 --output out --json
-chronodownloader fetch --entry-id E0001 --provider mdz --id bsb10311854 \
+uv run chronodownloader status --output out --only needs_review --json
+uv run chronodownloader inspect --entry-ids E0017 --output out --json
+uv run chronodownloader fetch --entry-id E0017 --provider mdz --id bsb10311854 \
   --output out --format images --reason "title page p3: same work, 1752 edition" --json
-chronodownloader verify --output out --entry-ids E0001 --pages --json
+uv run chronodownloader verify --output out --entry-ids E0017 --pages --json
 ```
 
 ### Checking coverage
@@ -973,7 +963,7 @@ For a deferred work wait until `retry_after`. For a blocked work check the
 lease under [Coordination Across Runs](#coordination-across-runs). When
 `last_stopped` is `breaker_open` or `quota_spent`, use [providers](#providers)
 to find the next opportunity to retry. For disabled libraries, search
-timeouts or a metadata-only result, check [Providers](#providers-1) before
+timeouts or a metadata-only result, check [Library coverage](#library-coverage) before
 changing the query. For an unstored folder or a store version error, check
 [Store](#store) before taking over files or changing the checkout.
 
@@ -1041,11 +1031,13 @@ at its timeout is cancelled and starts no further request.
 
 ## Development
 
+See the [test guide](tests/README.md) for fixtures and live checks.
+
 ```bash
-uv sync --all-extras
+uv sync
 uv run pytest                        # hermetic suite
-uv run ruff check .
-uv run ruff format --check .
+uv run --with ruff ruff check .
+uv run --with ruff ruff format --check .
 uv run mypy chronodownloader         # strict
 ```
 
@@ -1067,6 +1059,9 @@ an option-table entry and a wizard step that sets it, or an exemption;
 Every release is described in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contact
+
+Report bugs on the
+[issue tracker](https://github.com/Paullllllllllllllllll/ChronoDownloader/issues).
 
 ChronoDownloader is written and maintained by Paul Götz, Department of
 Sociology, University of Zurich. Write to
